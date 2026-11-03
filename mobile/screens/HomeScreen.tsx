@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSecureway, recordSos, clearAlert, Contact } from "@/lib/secureway-store";
+import { useSafeJourney } from "@/lib/safe-journey-store";
 import { AppHeader } from "../components/AppHeader";
 import { StatusBanner } from "../components/StatusBanner";
 import { SosButton } from "../components/SosButton";
@@ -22,6 +23,7 @@ import { getCurrentLiveLocation, reverseGeocodeCoords } from "@/lib/location-ser
 
 export function HomeScreen({ navigation }: any) {
   const { user, contacts } = useSecureway();
+  const { activeJourney, isGracePeriod, isAwaitingConfirmation } = useSafeJourney();
   const [sosModalVisible, setSosModalVisible] = useState(false);
   const [sosAddress, setSosAddress] = useState<string>("");
   const [specificPhone, setSpecificPhone] = useState<string>("");
@@ -137,11 +139,71 @@ export function HomeScreen({ navigation }: any) {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <StatusBanner status={user?.status ?? "safe"} onClearAlert={handleClearAlert} />
 
+        {activeJourney && (
+          <TouchableOpacity
+            style={styles.activeJourneyCard}
+            activeOpacity={0.85}
+            onPress={() =>
+              navigation.navigate("SafeJourneyActive", { journeyId: activeJourney.id })
+            }
+          >
+            <View style={styles.activeJourneyHeader}>
+              <View
+                style={[
+                  styles.activeJourneyIconBg,
+                  isGracePeriod && { backgroundColor: "rgba(249, 115, 22, 0.2)" },
+                ]}
+              >
+                <Ionicons
+                  name={isGracePeriod ? "hourglass" : isAwaitingConfirmation ? "alarm" : "shield-checkmark"}
+                  size={20}
+                  color={isGracePeriod ? "#f97316" : isAwaitingConfirmation ? "#eab308" : "#22c55e"}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.activeJourneyTitle,
+                    isGracePeriod && { color: "#f97316" },
+                    isAwaitingConfirmation && { color: "#eab308" },
+                  ]}
+                >
+                  {isGracePeriod
+                    ? "⚠️ Grace Period Check-in Required"
+                    : isAwaitingConfirmation
+                    ? "⏰ Have You Reached Safely?"
+                    : "🛡️ Safe Journey Active"}
+                </Text>
+                <Text style={styles.activeJourneySub} numberOfLines={1}>
+                  Destination: {activeJourney.destinationName}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+            </View>
+          </TouchableOpacity>
+        )}
+
         <SosButton onPress={handleSosPress} isAlert={user?.status === "alert"} />
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
         </View>
+
+        <QuickActionTile
+          title="Safe Journey"
+          subtitle={
+            activeJourney
+              ? "Active session in progress • Tap to open"
+              : "Dead Man's Switch with auto-escalation"
+          }
+          icon={<Ionicons name="timer" size={22} color="#06b6d4" />}
+          iconBgColor="rgba(6, 182, 212, 0.15)"
+          onPress={() =>
+            activeJourney
+              ? navigation.navigate("SafeJourneyActive", { journeyId: activeJourney.id })
+              : navigation.navigate("SafeJourneySetup")
+          }
+        />
 
         <QuickActionTile
           title="Share Live Location"
@@ -304,6 +366,39 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 32,
+  },
+  activeJourneyCard: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 8,
+    backgroundColor: "#0d1322",
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: "#0284c7",
+    padding: 14,
+  },
+  activeJourneyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  activeJourneyIconBg: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(34, 197, 94, 0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activeJourneyTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#38bdf8",
+  },
+  activeJourneySub: {
+    fontSize: 12,
+    color: "#94a3b8",
+    marginTop: 2,
   },
   sectionHeader: {
     paddingHorizontal: 20,

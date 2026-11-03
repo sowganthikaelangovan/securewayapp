@@ -5,14 +5,18 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import path from "node:path";
 
 export default defineConfig({
   vite: {
     resolve: {
       alias: {
-        "react-native": "react-native-web",
+        "react-native": path.resolve(__dirname, "src/lib/react-native-web-shim.ts"),
         "@react-native/assets-registry/registry": "react-native-web/dist/cjs/modules/AssetRegistry/index.js",
         "@react-native/assets-registry": "react-native-web/dist/cjs/modules/AssetRegistry/index.js",
+        "expo-task-manager": path.resolve(__dirname, "src/lib/native-stubs.ts"),
+        "expo-notifications": path.resolve(__dirname, "src/lib/native-stubs.ts"),
+        "expo-modules-core": path.resolve(__dirname, "node_modules/expo/node_modules/expo-modules-core"),
       },
     },
   },

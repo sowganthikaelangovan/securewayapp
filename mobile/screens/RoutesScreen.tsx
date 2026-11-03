@@ -18,7 +18,7 @@ import { AppHeader } from "../components/AppHeader";
 import { RouteCard, SafeRouteItem } from "../components/RouteCard";
 import { MapboxMapView } from "../components/MapboxMapView";
 
-export function RoutesScreen() {
+export function RoutesScreen({ navigation }: any) {
   const { user } = useSecureway();
   const [destination, setDestination] = useState("");
   const [originAddress, setOriginAddress] = useState<string>("Current Location");
@@ -201,6 +201,19 @@ export function RoutesScreen() {
               onSelect={handleSelectRoute}
             />
           ))}
+
+        {!loading && routes.length > 0 && (
+          <TouchableOpacity
+            style={styles.startJourneyCta}
+            activeOpacity={0.85}
+            onPress={() => navigation.navigate("SafeJourneySetup")}
+          >
+            <Ionicons name="timer" size={20} color="#ffffff" />
+            <Text style={styles.startJourneyCtaText}>
+              Start Safe Journey with Dead Man's Switch
+            </Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -338,5 +351,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: "center",
     lineHeight: 18,
+  },
+  startJourneyCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#0284c7",
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 18,
+    marginTop: 14,
+    shadowColor: "#0284c7",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  startJourneyCtaText: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "700",
   },
 });
