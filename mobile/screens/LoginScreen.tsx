@@ -39,6 +39,28 @@ try {
   console.warn("@react-native-google-signin not available:", e);
 }
 
+// Demo login skips real verification. Allowed only in dev (Expo Go / metro),
+// never in a release build. Expo Go cannot load @react-native-firebase, so
+// real SMS OTP needs a dev or release build (`npm run ios` / `npm run android`).
+const DEMO_LOGIN_ENABLED = __DEV__;
+const DEMO_PHONE = "+91 99999 99999";
+
+function firebaseErrorMessage(err: any, fallback: string): string {
+  switch (err?.code) {
+    case "auth/invalid-verification-code":
+      return "Wrong code. Check the SMS and try again.";
+    case "auth/session-expired":
+    case "auth/code-expired":
+      return "Code expired. Go back and request a new one.";
+    case "auth/invalid-phone-number":
+      return "That phone number is not valid.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Wait a few minutes and try again.";
+    default:
+      return fallback;
+  }
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 export function LoginScreen() {
   const [phone, setPhone] = useState("+91 ");
@@ -70,41 +92,37 @@ export function LoginScreen() {
       return;
     }
 
-    // Demo bypass (+91 99999 99999)
-    if (fullPhone.includes("9999999999")) {
-      setStep("otp");
-      setOtp("123456");
-      return;
-    }
-
     if (!nativeAuth) {
-      // Seamless fallback for Expo Go and simulator environments without custom native client
-      setStep("otp");
-      setOtp("123456");
-      Alert.alert(
-        "Expo Go Mode",
-        `Running in Expo Go (Demo Mode).\n\nVerification code 123456 has been pre-filled for ${fullPhone}. Tap "Verify & Sign In" to proceed.`
-      );
+      if (DEMO_LOGIN_ENABLED) {
+        // Expo Go: no native Firebase, so no real SMS. Sign in as a labeled demo user.
+        Alert.alert(
+          "Demo mode (Expo Go)",
+          "Expo Go cannot send real SMS codes. You will be signed in as a demo user. Use a dev build to test real OTP."
+        );
+        await verifyOtp(fullPhone, "demo");
+      } else {
+        Alert.alert("Phone login unavailable", "Phone sign-in is not available in this build.");
+      }
       return;
     }
 
     setLoading(true);
+    setOtp("");
+    setConfirmation(null);
     try {
       const sendPromise = nativeAuth().signInWithPhoneNumber(fullPhone);
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("SMS request timed out")), 5000)
+        setTimeout(() => reject(new Error("SMS request timed out")), 30000)
       );
       const confirmResult = await Promise.race([sendPromise, timeoutPromise]);
       setConfirmation(confirmResult);
       setStep("otp");
       Alert.alert("OTP Sent!", `A 6-digit code was sent to ${fullPhone}. Please check your SMS.`);
     } catch (err: any) {
-      console.warn("sendOtp fallback:", err);
-      setStep("otp");
-      setOtp("123456");
+      console.warn("sendOtp failed:", err);
       Alert.alert(
-        "Demo OTP Ready",
-        `Firebase Phone Auth could not deliver SMS (${err.message ?? "network error"}).\n\nDemo verification code 123456 has been pre-filled for ${fullPhone}.`
+        "Could not send code",
+        firebaseErrorMessage(err, "Check the number and your connection, then try again.")
       );
     } finally {
       setLoading(false);
@@ -118,20 +136,21 @@ export function LoginScreen() {
       return;
     }
 
-    if (otp.trim() === "123456" || !nativeAuth || !confirmation) {
-      await verifyOtp(getFullPhoneNumber(), otp.trim());
+    if (!confirmation) {
+      Alert.alert("No code sent", "Request a new code first.");
+      setStep("phone");
       return;
     }
 
     setLoading(true);
     try {
       const result = await confirmation.confirm(otp.trim());
-      const user = result.user;
-      // Sync into local store
+      const user = result?.user;
+      if (!user) throw new Error("Verification returned no user");
       await verifyOtp(user.phoneNumber ?? getFullPhoneNumber(), otp.trim());
     } catch (err: any) {
-      console.error("verifyOtp error:", err);
-      Alert.alert("Wrong Code", "The OTP you entered is incorrect. Please try again.");
+      console.warn("verifyOtp failed:", err);
+      Alert.alert("Could not verify", firebaseErrorMessage(err, "The code is incorrect. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -140,12 +159,12 @@ export function LoginScreen() {
   // ── Real Google Sign-In with Expo Go fallback ─────────────────────────────
   const handleGoogleSignIn = async () => {
     if (!nativeGoogleSignin || !nativeAuth) {
-      // In Expo Go or environment without native Google Sign-in linked
-      setLoading(true);
-      try {
-        await verifyOtp("expo.demo.user@secureway.safe", "google-native");
-      } finally {
-        setLoading(false);
+      // Expo Go has no native Google Sign-In.
+      if (DEMO_LOGIN_ENABLED) {
+        Alert.alert("Demo mode (Expo Go)", "Google sign-in needs a dev build. Signing in as a demo user.");
+        await verifyOtp("expo.demo.user@secureway.safe", "demo");
+      } else {
+        Alert.alert("Google sign-in unavailable", "Google sign-in is not available in this build.");
       }
       return;
     }
@@ -156,8 +175,9 @@ export function LoginScreen() {
       const userInfo = await nativeGoogleSignin.signIn();
       const googleCredential = nativeAuth.GoogleAuthProvider.credential(userInfo.data?.idToken);
       const result = await nativeAuth().signInWithCredential(googleCredential);
-      const user = result.user;
-      await verifyOtp(user.email ?? "google-user", "google-native");
+      const identity = result?.user?.email || result?.user?.phoneNumber;
+      if (!identity) throw new Error("Google sign-in returned no account");
+      await verifyOtp(identity, "google-native");
     } catch (err: any) {
       console.error("Google Sign-In error:", err);
       if (err.code === "SIGN_IN_CANCELLED") {
@@ -190,10 +210,10 @@ export function LoginScreen() {
               <Text style={styles.cardTitle}>Sign in to SecureWay</Text>
               <Text style={styles.cardSub}>Sign in with Google or your mobile number</Text>
 
-              {!nativeAuth && (
+              {!nativeAuth && DEMO_LOGIN_ENABLED && (
                 <View style={styles.expoBadge}>
                   <Ionicons name="sparkles" size={13} color="#38bdf8" />
-                  <Text style={styles.expoBadgeText}>Expo Go Mode Active — Any number works (OTP: 123456)</Text>
+                  <Text style={styles.expoBadgeText}>Expo Go demo mode — no real SMS, signs in as demo user</Text>
                 </View>
               )}
 
@@ -248,16 +268,18 @@ export function LoginScreen() {
                 )}
               </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.demoBtn}
-                activeOpacity={0.7}
-                onPress={() => {
-                  void verifyOtp("+91 99999 99999", "123456");
-                }}
-              >
-                <Ionicons name="flash" size={15} color="#38bdf8" />
-                <Text style={styles.demoBtnText}>Quick Demo Bypass (Explore All Screens)</Text>
-              </TouchableOpacity>
+              {DEMO_LOGIN_ENABLED && (
+                <TouchableOpacity
+                  style={styles.demoBtn}
+                  activeOpacity={0.7}
+                  onPress={() => {
+                    void verifyOtp(DEMO_PHONE, "demo");
+                  }}
+                >
+                  <Ionicons name="flash" size={15} color="#38bdf8" />
+                  <Text style={styles.demoBtnText}>Quick Demo Bypass (dev only)</Text>
+                </TouchableOpacity>
+              )}
             </>
           ) : (
             <>
