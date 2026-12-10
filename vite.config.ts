@@ -16,7 +16,7 @@ export default defineConfig({
         "@react-native/assets-registry": "react-native-web/dist/cjs/modules/AssetRegistry/index.js",
         "expo-task-manager": path.resolve(__dirname, "src/lib/native-stubs.ts"),
         "expo-notifications": path.resolve(__dirname, "src/lib/native-stubs.ts"),
-        "expo-modules-core": path.resolve(__dirname, "node_modules/expo/node_modules/expo-modules-core"),
+        "expo-modules-core": path.resolve(__dirname, "src/lib/native-stubs.ts"),
       },
     },
   },

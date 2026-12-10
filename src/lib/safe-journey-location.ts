@@ -267,3 +267,4 @@ export async function stopJourneyLocationTracking() {
   // Final flush of any pending offline breadcrumbs
   void flushOfflineLocationQueue();
 }
+
