@@ -66,7 +66,9 @@ function Landing() {
                 See what's inside
               </a>
             </div>
-            <p className="mt-4 text-xs text-muted-foreground">Demo phone: +91 99999 99999 · OTP: 123456</p>
+            {import.meta.env.DEV && (
+              <p className="mt-4 text-xs text-muted-foreground">Dev build: use "Quick Demo Bypass" on the sign-in screen.</p>
+            )}
           </div>
 
           {/* Phone mock */}

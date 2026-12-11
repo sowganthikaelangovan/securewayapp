@@ -104,12 +104,185 @@ export type Database = {
         }
         Relationships: []
       }
+      safe_journeys: {
+        Row: {
+          created_at: string
+          destination_lat: number
+          destination_lng: number
+          destination_name: string
+          emergency_acknowledged_at: string | null
+          emergency_acknowledged_by: string | null
+          emergency_contact_ids: string[]
+          emergency_triggered_at: string | null
+          escalation_at: string
+          estimated_duration_minutes: number
+          expected_arrival_at: string
+          grace_period_minutes: number
+          id: string
+          last_known_lat: number
+          last_known_lng: number
+          last_location_updated_at: string
+          route_geometry: Json | null
+          share_live_location: boolean
+          start_lat: number
+          start_lng: number
+          start_name: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          destination_lat: number
+          destination_lng: number
+          destination_name: string
+          emergency_acknowledged_at?: string | null
+          emergency_acknowledged_by?: string | null
+          emergency_contact_ids?: string[]
+          emergency_triggered_at?: string | null
+          escalation_at: string
+          estimated_duration_minutes?: number
+          expected_arrival_at: string
+          grace_period_minutes?: number
+          id?: string
+          last_known_lat: number
+          last_known_lng: number
+          last_location_updated_at?: string
+          route_geometry?: Json | null
+          share_live_location?: boolean
+          start_lat: number
+          start_lng: number
+          start_name: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          destination_lat?: number
+          destination_lng?: number
+          destination_name?: string
+          emergency_acknowledged_at?: string | null
+          emergency_acknowledged_by?: string | null
+          emergency_contact_ids?: string[]
+          emergency_triggered_at?: string | null
+          escalation_at?: string
+          estimated_duration_minutes?: number
+          expected_arrival_at?: string
+          grace_period_minutes?: number
+          id?: string
+          last_known_lat?: number
+          last_known_lng?: number
+          last_location_updated_at?: string
+          route_geometry?: Json | null
+          share_live_location?: boolean
+          start_lat?: number
+          start_lng?: number
+          start_name?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      journey_location_logs: {
+        Row: {
+          id: string
+          journey_id: string
+          lat: number
+          lng: number
+          recorded_at: string
+        }
+        Insert: {
+          id?: string
+          journey_id: string
+          lat: number
+          lng: number
+          recorded_at?: string
+        }
+        Update: {
+          id?: string
+          journey_id?: string
+          lat?: number
+          lng?: number
+          recorded_at?: string
+        }
+        Relationships: []
+      }
+      journey_audit_logs: {
+        Row: {
+          created_at: string
+          details: Json
+          event_type: string
+          id: string
+          journey_id: string
+        }
+        Insert: {
+          created_at?: string
+          details?: Json
+          event_type: string
+          id?: string
+          journey_id: string
+        }
+        Update: {
+          created_at?: string
+          details?: Json
+          event_type?: string
+          id?: string
+          journey_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      check_overdue_safe_journeys: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          destination_name: string
+          emergency_contact_ids: string[]
+          escalation_at: string
+          event_triggered: string
+          expected_arrival_at: string
+          journey_id: string
+          last_lat: number
+          last_lng: number
+          user_id: string
+          user_name: string
+          user_phone: string
+        }[]
+      }
+      confirm_safe_arrival: {
+        Args: {
+          p_journey_id: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
+      extend_safe_journey: {
+        Args: {
+          p_additional_minutes: number
+          p_journey_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+      trigger_journey_emergency: {
+        Args: {
+          p_journey_id: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
+      acknowledge_journey_emergency: {
+        Args: {
+          p_guardian_name: string
+          p_journey_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

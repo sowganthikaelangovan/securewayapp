@@ -6,6 +6,30 @@ import { signInWithGoogle, sendFirebasePhoneOtp } from "@/integrations/firebase/
 import { ConfirmationResult } from "firebase/auth";
 import { auth as firebaseAuth } from "@/integrations/firebase/client";
 
+// Demo shortcuts skip real verification, so they exist only in dev builds.
+// For a production demo, add a Firebase test phone number in the Firebase console.
+const DEMO_LOGIN_ENABLED = import.meta.env.DEV;
+const DEMO_PHONE = "+91 99999 99999";
+
+function authErrorMessage(err: unknown, fallback: string): string {
+  const code = (err as { code?: string } | null)?.code ?? "";
+  switch (code) {
+    case "auth/invalid-verification-code":
+      return "Wrong code. Check the SMS and try again.";
+    case "auth/code-expired":
+      return "Code expired. Go back and request a new one.";
+    case "auth/invalid-phone-number":
+      return "That phone number is not valid.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Wait a few minutes and try again.";
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+      return "Google sign-in was cancelled.";
+    default:
+      return fallback;
+  }
+}
+
 export const Route = createFileRoute("/app/login")({
   head: () => ({ meta: [{ title: "Sign in · SecureWay" }] }),
   component: LoginPage,
@@ -45,22 +69,23 @@ function LoginPage() {
     try {
       const cred = await signInWithGoogle();
       const fbUser = cred?.user;
-      await verifyOtp(fbUser?.phoneNumber || fbUser?.email || "+91 99999 99999", "google-token");
+      const identity = fbUser?.phoneNumber || fbUser?.email;
+      if (!identity) throw new Error("Google sign-in returned no account");
+      await verifyOtp(identity, "google-token");
       navigate({ to: "/app" });
-    } catch (err: any) {
-      console.warn("Google sign-in fallback:", err);
-      // Fallback for local development or if popup was closed
-      await verifyOtp("demo.user@secureway.safe", "google-demo");
-      navigate({ to: "/app" });
+    } catch (err) {
+      console.warn("Google sign-in failed:", err);
+      setError(authErrorMessage(err, "Google sign-in failed. Please try again."));
     } finally {
       setLoading(false);
     }
   };
 
   const handleDemoBypass = async () => {
+    if (!DEMO_LOGIN_ENABLED) return;
     setLoading(true);
     try {
-      await verifyOtp("+91 99999 99999", "123456");
+      await verifyOtp(DEMO_PHONE, "demo");
       navigate({ to: "/app" });
     } finally {
       setLoading(false);
@@ -132,26 +157,20 @@ function LoginPage() {
                   return;
                 }
 
-                // Instant bypass for test numbers
-                if (normalized.includes("9999999999") || normalized.endsWith("1234567890")) {
-                  setStep("otp");
-                  setOtp("123456");
-                  return;
-                }
-
                 setLoading(true);
+                setOtp("");
+                setConfirmationResult(null);
                 try {
                   const sendPromise = sendFirebasePhoneOtp(normalized);
                   const timeoutPromise = new Promise<never>((_, reject) =>
-                    setTimeout(() => reject(new Error("Firebase Phone Auth timeout on local host")), 3000)
+                    setTimeout(() => reject(new Error("Sending the code timed out")), 30000)
                   );
                   const result = await Promise.race([sendPromise, timeoutPromise]);
                   setConfirmationResult(result);
                   setStep("otp");
-                } catch (err: any) {
-                  console.warn("sendFirebasePhoneOtp fallback note:", err);
-                  setStep("otp");
-                  setOtp("123456");
+                } catch (err) {
+                  console.warn("sendFirebasePhoneOtp failed:", err);
+                  setError(authErrorMessage(err, "Could not send the code. Check the number and try again."));
                 } finally {
                   setLoading(false);
                 }
@@ -177,14 +196,16 @@ function LoginPage() {
                 {loading ? "Sending OTP..." : <>Send OTP <ChevronRight className="size-4" /></>}
               </button>
 
-              <button
-                type="button"
-                onClick={handleDemoBypass}
-                disabled={loading}
-                className="w-full rounded-2xl border border-primary/30 bg-primary/10 py-3 text-sm font-semibold text-primary hover:bg-primary/20 transition-colors inline-flex items-center justify-center gap-2"
-              >
-                <Sparkles className="size-4" /> Quick Demo Bypass (Explore All Screens)
-              </button>
+              {DEMO_LOGIN_ENABLED && (
+                <button
+                  type="button"
+                  onClick={handleDemoBypass}
+                  disabled={loading}
+                  className="w-full rounded-2xl border border-primary/30 bg-primary/10 py-3 text-sm font-semibold text-primary hover:bg-primary/20 transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <Sparkles className="size-4" /> Quick Demo Bypass (dev only)
+                </button>
+              )}
             </form>
           </div>
         )}
@@ -196,15 +217,15 @@ function LoginPage() {
               setError("");
               setLoading(true);
               try {
-                if (confirmationResult && otp.trim() !== "123456") {
-                  await confirmationResult.confirm(otp.trim());
+                if (!confirmationResult) {
+                  throw new Error("No code was sent for this number");
                 }
-                await verifyOtp(phone, otp.trim());
+                const cred = await confirmationResult.confirm(otp.trim());
+                await verifyOtp(cred.user.phoneNumber || phone, otp.trim());
                 navigate({ to: "/app" });
-              } catch (err: any) {
-                console.warn("OTP verification fallback note:", err);
-                await verifyOtp(phone, otp.trim());
-                navigate({ to: "/app" });
+              } catch (err) {
+                console.warn("OTP verification failed:", err);
+                setError(authErrorMessage(err, "Could not verify the code. Request a new one and try again."));
               } finally {
                 setLoading(false);
               }

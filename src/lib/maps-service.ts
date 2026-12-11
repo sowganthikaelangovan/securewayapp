@@ -20,6 +20,8 @@ export type ComputedRoute = {
 
 export async function searchLocationCoordinates(query: string): Promise<{ lat: number; lng: number; formattedAddress: string } | null> {
   const mapboxToken =
+    (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_MAPBOX_ACCESS_TOKEN) ||
+    (typeof import.meta !== "undefined" && (import.meta as any).env?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN) ||
     process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ||
     process.env.MAPBOX_ACCESS_TOKEN ||
     "";
@@ -108,6 +110,8 @@ export async function calculateSafeRoutes(
   }
 
   const mapboxToken =
+    (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_MAPBOX_ACCESS_TOKEN) ||
+    (typeof import.meta !== "undefined" && (import.meta as any).env?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN) ||
     process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ||
     process.env.MAPBOX_ACCESS_TOKEN ||
     "";

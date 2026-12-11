@@ -13,7 +13,17 @@ const tabs = [
   { to: "/app/profile", label: "Profile", icon: UserIcon },
 ];
 
-export function AppShell({ children, title }: { children: ReactNode; title?: string }) {
+export function AppShell({
+  children,
+  title,
+  maxWidth = "max-w-md",
+  headerRight,
+}: {
+  children: ReactNode;
+  title?: string;
+  maxWidth?: string;
+  headerRight?: ReactNode;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -36,22 +46,25 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
   return (
     <div className="min-h-screen bg-background pb-24">
       <header className="sticky top-0 z-30 backdrop-blur-xl bg-background/80 border-b border-border">
-        <div className="max-w-md mx-auto px-5 py-4 flex items-center justify-between">
+        <div className={`${maxWidth} mx-auto px-4 sm:px-6 py-4 flex items-center justify-between`}>
           <div>
             <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">SecureWay</p>
             <h1 className="text-xl font-semibold">{title ?? "Home"}</h1>
           </div>
-          <button
-            onClick={async () => { await logout(); navigate({ to: "/app/login" }); }}
-            className="p-2 rounded-full hover:bg-muted text-muted-foreground"
-            aria-label="Sign out"
-          >
-            <LogOut className="size-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {headerRight}
+            <button
+              onClick={async () => { await logout(); navigate({ to: "/app/login" }); }}
+              className="p-2 rounded-full hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
+              aria-label="Sign out"
+            >
+              <LogOut className="size-5" />
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="max-w-md mx-auto px-5 pt-6">{children}</main>
+      <main className={`${maxWidth} mx-auto px-4 sm:px-6 pt-6`}>{children}</main>
 
       <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(420px,calc(100%-2rem))]">
         <div className="bg-card/95 backdrop-blur-xl border border-border shadow-card rounded-full px-3 py-2 flex items-center justify-between">

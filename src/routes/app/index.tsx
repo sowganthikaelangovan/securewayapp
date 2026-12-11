@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { MapPin, Users, Route as RouteIcon, ShieldCheck, X, PhoneCall } from "lucide-react";
+import { MapPin, Users, Route as RouteIcon, ShieldCheck, X, PhoneCall, Clock } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useSecureway, recordSos, clearAlert } from "@/lib/secureway-store";
 
@@ -65,6 +65,7 @@ function AppHome() {
       {/* Quick actions */}
       <div className="mt-10 space-y-3">
         <p className="text-sm font-medium text-muted-foreground px-1">Quick actions</p>
+        <QuickAction to="/app/journey" icon={Clock} title="Safe Journey" subtitle="Dead Man's Switch with auto-escalation" tint="bg-cyan-500/15 text-cyan-500" />
         <QuickAction to="/app/location" icon={MapPin} title="Share live location" subtitle="Let your circle follow your route" tint="bg-info/15 text-info" />
         <QuickAction to="/app/contacts" icon={Users} title="Emergency contacts" subtitle={`${contacts.length} trusted ${contacts.length === 1 ? "person" : "people"}`} tint="bg-violet/15 text-violet" />
         <QuickAction to="/app/routes" icon={RouteIcon} title="Find a safe route" subtitle="Curated, well-lit paths near you" tint="bg-warn/20 text-warn-foreground" />

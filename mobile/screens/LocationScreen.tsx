@@ -23,9 +23,11 @@ import {
 } from "@/lib/location-service";
 import { AppHeader } from "../components/AppHeader";
 import { MapboxMapView } from "../components/MapboxMapView";
+import { useSafeJourney, acknowledgeJourneyEmergency } from "@/lib/safe-journey-store";
 
-export function LocationScreen() {
+export function LocationScreen({ navigation }: any) {
   const { user } = useSecureway();
+  const { activeJourney, isEmergency, isGracePeriod, isAwaitingConfirmation } = useSafeJourney();
   const [isSharing, setIsSharing] = useState(true);
   const [backgroundEnabled, setBackgroundEnabled] = useState(false);
   const [address, setAddress] = useState<string | null>(null);
@@ -135,6 +137,121 @@ export function LocationScreen() {
       <AppHeader title="Live Location" subtitle="GPS Tracking & Live Sharing" />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Guardian Shield Safe Journey Integration */}
+        {activeJourney ? (
+          <View
+            style={[
+              styles.guardianJourneyCard,
+              isEmergency && { borderColor: "#ef4444", backgroundColor: "rgba(239, 68, 68, 0.08)" },
+            ]}
+          >
+            <View style={styles.guardianHeaderRow}>
+              <View
+                style={[
+                  styles.guardianStatusDot,
+                  {
+                    backgroundColor: isEmergency
+                      ? "#ef4444"
+                      : isGracePeriod
+                      ? "#f97316"
+                      : isAwaitingConfirmation
+                      ? "#eab308"
+                      : "#22c55e",
+                  },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.guardianHeaderTitle,
+                  isEmergency && { color: "#ef4444" },
+                ]}
+              >
+                {isEmergency
+                  ? "🚨 EMERGENCY ALERT TRIGGERED"
+                  : isGracePeriod
+                  ? "⚠️ GRACE PERIOD ACTIVE"
+                  : isAwaitingConfirmation
+                  ? "⏰ AWAITING CHECK-IN"
+                  : "🛡️ ACTIVE SAFE JOURNEY"}
+              </Text>
+            </View>
+
+            <View style={styles.guardianRouteInfo}>
+              <Text style={styles.guardianDestText} numberOfLines={1}>
+                To: {activeJourney.destinationName}
+              </Text>
+              <Text style={styles.guardianSubText}>
+                Expected: {new Date(activeJourney.expectedArrivalAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                {" • "}Grace: {activeJourney.gracePeriodMinutes}m
+              </Text>
+            </View>
+
+            {isEmergency && (
+              <View style={styles.emergencyActionBox}>
+                <Text style={styles.emergencyNoticeText}>
+                  Dead Man's Switch timed out. User has not confirmed arrival.
+                </Text>
+                {activeJourney.emergencyAcknowledgedAt ? (
+                  <View style={styles.acknowledgedBadge}>
+                    <Ionicons name="checkmark-done" size={16} color="#22c55e" />
+                    <Text style={styles.acknowledgedText}>
+                      Acknowledged by {activeJourney.emergencyAcknowledgedBy || "Guardian"}
+                    </Text>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.ackBtn}
+                    onPress={async () => {
+                      await acknowledgeJourneyEmergency(
+                        activeJourney.id,
+                        user?.name || "Guardian"
+                      );
+                      Alert.alert(
+                        "Alert Acknowledged",
+                        "You have acknowledged this emergency alert. Real-time tracking remains active."
+                      );
+                    }}
+                  >
+                    <Ionicons name="hand-right" size={16} color="#ffffff" />
+                    <Text style={styles.ackBtnText}>Acknowledge Emergency Alert</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.viewJourneyBtn}
+              onPress={() =>
+                navigation?.navigate("SafeJourneyActive", {
+                  journeyId: activeJourney.id,
+                })
+              }
+            >
+              <Ionicons name="navigate-outline" size={16} color="#0284c7" />
+              <Text style={styles.viewJourneyBtnText}>Open Safe Journey Console</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={styles.startJourneyBanner}
+            activeOpacity={0.85}
+            onPress={() => navigation?.navigate("SafeJourneySetup")}
+          >
+            <View style={styles.startJourneyBannerIcon}>
+              <Ionicons name="timer" size={20} color="#0284c7" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.startJourneyBannerTitle}>
+                Safe Journey (Dead Man's Switch)
+              </Text>
+              <Text style={styles.startJourneyBannerSub}>
+                Set arrival deadline & auto-alert guardians if check-in is missed.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#64748b" />
+          </TouchableOpacity>
+        )}
+
         {/* Radar Card */}
         <View style={styles.radarCard}>
           <View style={styles.radarIconOuter}>
@@ -357,5 +474,133 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 16,
     fontWeight: "600",
+  },
+  guardianJourneyCard: {
+    backgroundColor: "#0d1322",
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: "#0284c7",
+    padding: 16,
+    marginHorizontal: 20,
+    marginTop: 10,
+    marginBottom: 10,
+    gap: 10,
+  },
+  guardianHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  guardianStatusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  guardianHeaderTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#38bdf8",
+    letterSpacing: 0.5,
+  },
+  guardianRouteInfo: {
+    gap: 2,
+  },
+  guardianDestText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#f8fafc",
+  },
+  guardianSubText: {
+    fontSize: 12,
+    color: "#94a3b8",
+  },
+  emergencyActionBox: {
+    backgroundColor: "rgba(239, 68, 68, 0.12)",
+    borderWidth: 1,
+    borderColor: "#ef4444",
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
+  },
+  emergencyNoticeText: {
+    fontSize: 12,
+    color: "#fca5a5",
+    fontWeight: "600",
+    lineHeight: 16,
+  },
+  acknowledgedBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(34, 197, 94, 0.15)",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  acknowledgedText: {
+    fontSize: 12,
+    color: "#4ade80",
+    fontWeight: "700",
+  },
+  ackBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#ef4444",
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  ackBtnText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  viewJourneyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "#131b2e",
+    borderWidth: 1,
+    borderColor: "#26354f",
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  viewJourneyBtnText: {
+    color: "#38bdf8",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  startJourneyBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: "#0d1322",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#1e293b",
+    padding: 14,
+    marginHorizontal: 20,
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  startJourneyBannerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(2, 132, 199, 0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  startJourneyBannerTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#f8fafc",
+  },
+  startJourneyBannerSub: {
+    fontSize: 12,
+    color: "#94a3b8",
+    marginTop: 2,
   },
 });

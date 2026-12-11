@@ -16,7 +16,7 @@
     "ios": "expo run:ios",
     "ios:expo": "expo start --go --ios",
     "android": "expo run:android",
-    "prebuild": "expo prebuild",
+    "expo:prebuild": "expo prebuild",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test:selenium": "node selenium-tests/tests/login-tests.js",
@@ -25,7 +25,8 @@
     "test:load": "node load-tests/load-test.js",
     "test:load:quick": "node load-tests/load-test.js --quick",
     "test:load:report": "node load-tests/generate-load-test-cases.js",
-    "test:all": "npm run test:selenium && npm run test:appium && npm run security:audit && npm run test:load:quick"
+    "test:journey": "node tests/safe-journey.test.js",
+    "test:all": "npm run test:journey && npm run test:selenium && npm run test:appium && npm run security:audit && npm run test:load:quick"
   },
   "dependencies": {
     "@expo/config-plugins": "^58.0.11",
@@ -81,12 +82,13 @@
     "expo-crypto": "~58.0.7",
     "expo-dev-client": "~58.0.18",
     "expo-location": "~58.0.20",
+    "expo-notifications": "~58.1.7",
     "expo-sms": "~58.0.2",
+    "expo-task-manager": "~58.0.13",
     "expo-web-browser": "~58.0.7",
     "firebase": "^12.18.0",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.575.0",
-    "lucide-react-native": "^0.475.0",
     "react": "19.3.0",
     "react-day-picker": "^9.14.0",
     "react-dom": "19.3.0",
