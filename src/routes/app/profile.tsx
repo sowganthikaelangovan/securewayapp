@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Bell, Lock, HelpCircle, Info, LogOut, ChevronRight, Pencil } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { useSecureway, logout } from "@/lib/secureway-store";
+import { useSecureway } from "@/lib/secureway-store";
+import { logoutUnlessJourneyActive } from "@/lib/safe-journey-store";
 
 export const Route = createFileRoute("/app/profile")({
   head: () => ({ meta: [{ title: "Profile · SecureWay" }] }),
@@ -40,7 +41,12 @@ function ProfilePage() {
       </div>
 
       <button
-        onClick={() => { logout(); navigate({ to: "/app/login" }); }}
+        onClick={() =>
+          logoutUnlessJourneyActive().then(
+            () => navigate({ to: "/app/login" }),
+            (err: Error) => alert(err.message),
+          )
+        }
         className="mt-6 w-full rounded-full border border-emergency/30 text-emergency py-3 font-semibold inline-flex items-center justify-center gap-2 hover:bg-emergency/10"
       >
         <LogOut className="size-4" /> Sign out

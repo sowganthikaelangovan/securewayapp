@@ -19,8 +19,9 @@ import { startSafeJourney } from "@/lib/safe-journey-store";
 import { AppHeader } from "../components/AppHeader";
 import { MapboxMapView } from "../components/MapboxMapView";
 
-const GRACE_PERIOD_OPTIONS = [3, 5, 10, 15];
-const DURATION_PRESETS = [15, 30, 45, 60];
+// Dev builds add 1 minute, so a missed check-in can be shown live in a demo.
+const GRACE_PERIOD_OPTIONS = __DEV__ ? [1, 3, 5, 10] : [3, 5, 10, 15];
+const DURATION_PRESETS = __DEV__ ? [1, 15, 30, 60] : [15, 30, 45, 60];
 
 export function SafeJourneySetupScreen({ navigation }: any) {
   const { user, contacts } = useSecureway();
@@ -145,7 +146,11 @@ export function SafeJourneySetupScreen({ navigation }: any) {
     setStartingJourney(true);
     try {
       const active = await startSafeJourney({
-        userId: user?.id || "guest-user",
+        user: {
+          id: user?.id || "guest-user",
+          name: user?.name || "SecureWay user",
+          phone: user?.phone || "",
+        },
         startName: originAddress,
         startLat: originCoords!.lat,
         startLng: originCoords!.lng,
@@ -155,7 +160,7 @@ export function SafeJourneySetupScreen({ navigation }: any) {
         routeGeometry: computedRoute?.routeCoordinates,
         estimatedDurationMinutes: durationMinutes,
         gracePeriodMinutes,
-        emergencyContactIds: selectedContactIds,
+        emergencyContacts: contacts.filter((c) => selectedContactIds.includes(c.id)),
         shareLiveLocation,
       });
 

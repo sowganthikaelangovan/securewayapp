@@ -171,8 +171,8 @@ export async function triggerGraceWarningNotification(remainingMinutes: number) 
 export async function triggerEmergencyEscalatedNotification(destinationName: string) {
   if (isWeb) {
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      new Notification("🚨 Emergency Alert Dispatched", {
-        body: `Dead Man's Switch triggered. Emergency contacts notified with your last known location.`,
+      new Notification("🚨 Safe Journey emergency", {
+        body: `Open SecureWay to see whether your contacts were messaged, or to check in.`,
       });
     }
     return;
@@ -184,8 +184,8 @@ export async function triggerEmergencyEscalatedNotification(destinationName: str
   try {
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: "🚨 Emergency Alert Dispatched",
-        body: `Grace period expired for journey to ${destinationName}. Emergency contacts have been sent your live location and distress details.`,
+        title: "🚨 Safe Journey emergency",
+        body: `Journey to ${destinationName}: open SecureWay to see whether your contacts were messaged, or to check in.`,
         sound: true,
         priority: Notifications.AndroidNotificationPriority?.MAX ?? "max",
       },

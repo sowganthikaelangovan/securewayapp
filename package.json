@@ -26,6 +26,7 @@
     "test:load:quick": "node load-tests/load-test.js --quick",
     "test:load:report": "node load-tests/generate-load-test-cases.js",
     "test:journey": "node tests/safe-journey.test.js",
+    "test:alert": "node --test tests/journey-alert.test.mjs",
     "test:all": "npm run test:journey && npm run test:selenium && npm run test:appium && npm run security:audit && npm run test:load:quick"
   },
   "dependencies": {

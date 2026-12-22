@@ -10,7 +10,8 @@ import {
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSecureway, updateMyName, logout } from "@/lib/secureway-store";
+import { useSecureway, updateMyName } from "@/lib/secureway-store";
+import { logoutUnlessJourneyActive } from "@/lib/safe-journey-store";
 import { AppHeader } from "../components/AppHeader";
 
 export function ProfileScreen() {
@@ -39,7 +40,11 @@ export function ProfileScreen() {
         text: "Sign Out",
         style: "destructive",
         onPress: async () => {
-          await logout();
+          try {
+            await logoutUnlessJourneyActive();
+          } catch (err: any) {
+            Alert.alert("Not signed out", err.message);
+          }
         },
       },
     ]);

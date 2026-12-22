@@ -1,6 +1,7 @@
 // Unified data layer for SecureWay (Firebase Auth + Supabase DB)
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { ensureDbUser } from "./db-user";
 import { auth as firebaseAuth } from "@/integrations/firebase/client";
 import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 
@@ -97,7 +98,9 @@ export async function refresh(): Promise<void> {
     } catch {
       // offline / supabase network unavailable
     }
-    const supabaseUser = sessionData?.session?.user;
+    // An anonymous Supabase user only owns journey data; it is not the signed-in identity.
+    const sessionUser = sessionData?.session?.user;
+    const supabaseUser = sessionUser?.is_anonymous ? undefined : sessionUser;
 
     const uid = firebaseUser?.uid || supabaseUser?.id || current.user?.id;
     if (!uid) {
@@ -260,11 +263,11 @@ export async function updateMyLocation(lat: number, lng: number) {
 }
 
 export async function updateMyName(name: string) {
-  const uid = current.user?.id;
-  if (!uid) return;
-  const { error } = await supabase.from("profiles").upsert({ id: uid, name });
+  if (!current.user) return;
+  const { error } = await supabase.from("profiles").upsert({ id: await ensureDbUser(), name });
   if (error) throw error;
   setState((s) => ({ ...s, user: s.user ? { ...s.user, name } : s.user }));
+  await saveStoredUser(current.user);
 }
 
 // ---------- Hook ----------
@@ -349,7 +352,7 @@ export async function bootstrapSecureway() {
   if (typeof window !== "undefined") {
     try {
       supabase.auth.onAuthStateChange((_event, session) => {
-        if (session) {
+        if (session && !session.user.is_anonymous) {
           refresh().catch(() => {});
         }
       });
