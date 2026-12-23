@@ -11,12 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppIndexRouteImport } from './routes/app/index'
-import { Route as AppRoutesRouteImport } from './routes/app/routes'
-import { Route as AppProfileRouteImport } from './routes/app/profile'
-import { Route as AppLoginRouteImport } from './routes/app/login'
-import { Route as AppLocationRouteImport } from './routes/app/location'
-import { Route as AppJourneyRouteImport } from './routes/app/journey'
 import { Route as AppContactsRouteImport } from './routes/app/contacts'
+import { Route as AppJourneyRouteImport } from './routes/app/journey'
+import { Route as AppLocationRouteImport } from './routes/app/location'
+import { Route as AppLoginRouteImport } from './routes/app/login'
+import { Route as AppProfileRouteImport } from './routes/app/profile'
+import { Route as AppRoutesRouteImport } from './routes/app/routes'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,24 +28,9 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/app/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppRoutesRoute = AppRoutesRouteImport.update({
-  id: '/app/routes',
-  path: '/app/routes',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppProfileRoute = AppProfileRouteImport.update({
-  id: '/app/profile',
-  path: '/app/profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppLoginRoute = AppLoginRouteImport.update({
-  id: '/app/login',
-  path: '/app/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppLocationRoute = AppLocationRouteImport.update({
-  id: '/app/location',
-  path: '/app/location',
+const AppContactsRoute = AppContactsRouteImport.update({
+  id: '/app/contacts',
+  path: '/app/contacts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppJourneyRoute = AppJourneyRouteImport.update({
@@ -53,9 +38,24 @@ const AppJourneyRoute = AppJourneyRouteImport.update({
   path: '/app/journey',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppContactsRoute = AppContactsRouteImport.update({
-  id: '/app/contacts',
-  path: '/app/contacts',
+const AppLocationRoute = AppLocationRouteImport.update({
+  id: '/app/location',
+  path: '/app/location',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppLoginRoute = AppLoginRouteImport.update({
+  id: '/app/login',
+  path: '/app/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppProfileRoute = AppProfileRouteImport.update({
+  id: '/app/profile',
+  path: '/app/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoutesRoute = AppRoutesRouteImport.update({
+  id: '/app/routes',
+  path: '/app/routes',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -150,32 +150,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/app/routes': {
-      id: '/app/routes'
-      path: '/app/routes'
-      fullPath: '/app/routes'
-      preLoaderRoute: typeof AppRoutesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/app/profile': {
-      id: '/app/profile'
-      path: '/app/profile'
-      fullPath: '/app/profile'
-      preLoaderRoute: typeof AppProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/app/login': {
-      id: '/app/login'
-      path: '/app/login'
-      fullPath: '/app/login'
-      preLoaderRoute: typeof AppLoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/app/location': {
-      id: '/app/location'
-      path: '/app/location'
-      fullPath: '/app/location'
-      preLoaderRoute: typeof AppLocationRouteImport
+    '/app/contacts': {
+      id: '/app/contacts'
+      path: '/app/contacts'
+      fullPath: '/app/contacts'
+      preLoaderRoute: typeof AppContactsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/journey': {
@@ -185,11 +164,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppJourneyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/app/contacts': {
-      id: '/app/contacts'
-      path: '/app/contacts'
-      fullPath: '/app/contacts'
-      preLoaderRoute: typeof AppContactsRouteImport
+    '/app/location': {
+      id: '/app/location'
+      path: '/app/location'
+      fullPath: '/app/location'
+      preLoaderRoute: typeof AppLocationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/login': {
+      id: '/app/login'
+      path: '/app/login'
+      fullPath: '/app/login'
+      preLoaderRoute: typeof AppLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/profile': {
+      id: '/app/profile'
+      path: '/app/profile'
+      fullPath: '/app/profile'
+      preLoaderRoute: typeof AppProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/routes': {
+      id: '/app/routes'
+      path: '/app/routes'
+      fullPath: '/app/routes'
+      preLoaderRoute: typeof AppRoutesRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
