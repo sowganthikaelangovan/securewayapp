@@ -1,34 +1,15 @@
 // Checks the real alert path: actual migrations in a temporary PostgreSQL and the actual
 // edge function code. Only Supabase's own schemas and the Twilio server are replaced.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { dispatchAlerts } from "../supabase/functions/safe-journey-escalation/dispatch.ts";
 import { toE164 } from "../src/lib/phone.ts";
+import { lit, startTempDb } from "./temp-db.mjs";
 
-const dir = mkdtempSync(join(tmpdir(), "jalert-"));
-const env = { ...process.env, LC_ALL: "C", PGOPTIONS: "-c client_min_messages=error" };
-const run = (cmd, args, input) =>
-  execFileSync(cmd, args, { env, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
-const sql = (text) =>
-  run("psql", ["-h", dir, "-p", "54998", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-qAt"], text).trim();
-const lit = (v) => (v === null ? "null" : `'${String(v).replaceAll("'", "''")}'`);
+let sql, as, rpc, stop;
 
 const ALICE = "11111111-1111-1111-1111-111111111111";
 const EVE = "22222222-2222-2222-2222-222222222222";
-const as = (user, text) =>
-  sql(`set role authenticated; set request.jwt.claim.sub = '${user}'; ${text}`);
-
-const rpc = async (name, args) => {
-  const params = Object.entries(args).map(([k, v]) => `${k} => ${lit(v)}`).join(", ");
-  return JSON.parse(
-    sql(`set role service_role; select coalesce(json_agg(r), '[]') from ${name}(${params}) r`)
-  );
-};
-
 const twilio = { accountSid: "AC1", authToken: "secret", from: "+15005550006" };
 let messages;
 const fakeTwilio = (ok = true) => async (_url, init) => {
@@ -49,27 +30,7 @@ const startJourney = (minutesLate, contacts = CONTACTS) =>
 const statuses = () => sql("select string_agg(status, ',' order by phone) from journey_alerts");
 
 before(() => {
-  run("initdb", ["-D", join(dir, "db"), "-U", "postgres", "-A", "trust", "-E", "UTF8", "--locale=C"]);
-  execFileSync("pg_ctl", ["-D", join(dir, "db"), "-o", `-p 54998 -k ${dir} -h ''`, "-l", join(dir, "log"), "-w", "start"], { env, stdio: "ignore" });
-  sql(`
-    create role anon; create role authenticated; create role service_role bypassrls;
-    create schema auth; create schema vault; create schema net; create schema cron;
-    create table auth.users (id uuid primary key, phone text, raw_user_meta_data jsonb default '{}');
-    create function auth.uid() returns uuid language sql stable
-      as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    grant usage on schema auth, public to anon, authenticated, service_role;
-    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-    create publication supabase_realtime;
-    create table vault.decrypted_secrets (name text, decrypted_secret text);
-    create table net.calls (url text, headers jsonb);
-    create function net.http_post(url text, headers jsonb, body jsonb) returns void language sql
-      as $$ insert into net.calls values (url, headers) $$;
-    create table cron.job_run_details (end_time timestamptz);
-    create function cron.schedule(text, text, text) returns void language sql as $$ select $$;`);
-  const migrations = new URL("../supabase/migrations/", import.meta.url);
-  for (const file of readdirSync(migrations).sort()) {
-    sql(readFileSync(new URL(file, migrations), "utf8").replace(/CREATE EXTENSION.*;/g, ""));
-  }
+  ({ sql, as, rpc, stop } = startTempDb(54998));
   sql(`insert into auth.users (id) values ('${ALICE}'), ('${EVE}');
        update profiles set name = 'Alice', phone = '+919000000001' where id = '${ALICE}'`);
 });
@@ -77,13 +38,7 @@ beforeEach(() => {
   messages = [];
   sql("delete from safe_journeys; delete from sos_alerts; delete from net.calls; delete from vault.decrypted_secrets");
 });
-after(() => {
-  try {
-    run("pg_ctl", ["-D", join(dir, "db"), "-m", "immediate", "stop"]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() => stop());
 
 test("a missed check-in messages every guardian exactly once", async () => {
   startJourney(1);

@@ -65,6 +65,10 @@
     <string>SecureWay tracks your live location in the background to ensure your safety shield remains active even when the app is closed.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>SecureWay requires location access to send emergency SOS alerts with your precise coordinates.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>SecureWay listens when you tap the microphone, so you can ask for a route.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>SecureWay turns your spoken question into text.</string>
     <key>UIBackgroundModes</key>
     <array>
       <string>location</string>

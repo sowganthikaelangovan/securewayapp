@@ -8,14 +8,15 @@ import {
   SafeAreaView,
   StyleSheet,
   Alert,
+  Linking,
   ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSecureway } from "@/lib/secureway-store";
 import { getCurrentLiveLocation, reverseGeocodeCoords } from "@/lib/location-service";
-import { calculateSafeRoutes, ComputedRoute } from "@/lib/maps-service";
+import { calculateSafeRoutes, directionsUrl, type ComputedRoute } from "@/lib/maps-service";
 import { AppHeader } from "../components/AppHeader";
-import { RouteCard, SafeRouteItem } from "../components/RouteCard";
+import { RouteCard } from "../components/RouteCard";
 import { MapboxMapView } from "../components/MapboxMapView";
 
 export function RoutesScreen({ navigation }: any) {
@@ -24,7 +25,6 @@ export function RoutesScreen({ navigation }: any) {
   const [originAddress, setOriginAddress] = useState<string>("Current Location");
   const [routes, setRoutes] = useState<ComputedRoute[]>([]);
   const [loading, setLoading] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<"All" | "MostLit" | "HighestSafety">("All");
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
 
   const userLat = user?.lat ?? 0;
@@ -69,26 +69,19 @@ export function RoutesScreen({ navigation }: any) {
     }
   };
 
-  const filteredRoutes = [...routes]
-    .sort((a, b) => {
-      if (activeFilter === "HighestSafety") return b.safetyScore - a.safetyScore;
-      if (activeFilter === "MostLit") return a.litLevel === "High" ? -1 : 1;
-      return 0;
-    });
-
-  const handleSelectRoute = (route: SafeRouteItem) => {
+  const handleSelectRoute = (route: ComputedRoute) => {
     setSelectedRouteId(route.id);
-    Alert.alert(
-      "Navigation Started",
-      `Safe navigation initiated along ${route.name} (${route.distance}, ${route.duration}). Your live GPS location is continuously monitored for deviations.`
-    );
+    const path = route.routeCoordinates.map(([lng, lat]) => ({ lat, lng }));
+    // Through the middle of the path, or Google Maps would pick its own route.
+    const url = directionsUrl(path[0], path[path.length - 1], true, path[Math.floor(path.length / 2)]);
+    Linking.openURL(url).catch(() => Alert.alert("Could not open Google Maps"));
   };
 
   const activeRoute = routes.find((r) => r.id === selectedRouteId) || routes[0];
 
   return (
     <SafeAreaView style={styles.container}>
-      <AppHeader title="Safe Routes" subtitle="Calculated from your live location" />
+      <AppHeader title="Routes" subtitle="Walking routes from where you are" />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Origin Pill */}
@@ -119,7 +112,7 @@ export function RoutesScreen({ navigation }: any) {
           </TouchableOpacity>
         </View>
 
-        {/* Live Mapbox Map with Safety Corridor */}
+        {/* Live Mapbox Map  */}
         <View style={{ marginBottom: 16 }}>
           <MapboxMapView
             userLat={userLat !== 0 ? userLat : 12.9716}
@@ -130,54 +123,11 @@ export function RoutesScreen({ navigation }: any) {
           />
         </View>
 
-        {/* Filter Pills */}
-        {routes.length > 0 && (
-          <View style={styles.filterRow}>
-            <TouchableOpacity
-              style={[styles.filterChip, activeFilter === "All" && styles.filterChipActive]}
-              onPress={() => setActiveFilter("All")}
-            >
-              <Text style={[styles.filterText, activeFilter === "All" && styles.filterTextActive]}>
-                All Paths ({routes.length})
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterChip, activeFilter === "HighestSafety" && styles.filterChipActive]}
-              onPress={() => setActiveFilter("HighestSafety")}
-            >
-              <Text
-                style={[
-                  styles.filterText,
-                  activeFilter === "HighestSafety" && styles.filterTextActive,
-                ]}
-              >
-                Highest Safety
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterChip, activeFilter === "MostLit" && styles.filterChipActive]}
-              onPress={() => setActiveFilter("MostLit")}
-            >
-              <Text style={[styles.filterText, activeFilter === "MostLit" && styles.filterTextActive]}>
-                Well-Lit First
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Safety Recommendation Banner */}
-        <View style={styles.tipCard}>
-          <Ionicons name="shield-checkmark" size={20} color="#f59e0b" />
-          <Text style={styles.tipText}>
-            Routes are evaluated in real-time based on distance, street lighting metadata, and open venue activity.
-          </Text>
-        </View>
-
         {/* Loading Indicator */}
         {loading && (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#0284c7" />
-            <Text style={styles.loadingText}>Computing safest routes via Mapbox Pedestrian Network...</Text>
+            <Text style={styles.loadingText}>Looking for walking routes...</Text>
           </View>
         )}
 
@@ -187,14 +137,14 @@ export function RoutesScreen({ navigation }: any) {
             <Ionicons name="map-outline" size={48} color="#334155" />
             <Text style={styles.emptyTitle}>Search Any Destination</Text>
             <Text style={styles.emptySub}>
-              Type a destination above to find well-lit, populated, and emergency-backed safe walking paths.
+              Type a destination above to see walking routes.
             </Text>
           </View>
         )}
 
         {/* Route Items */}
         {!loading &&
-          filteredRoutes.map((route) => (
+          routes.map((route) => (
             <RouteCard
               key={route.id}
               route={route}
@@ -280,50 +230,6 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 13,
     fontWeight: "600",
-  },
-  filterRow: {
-    flexDirection: "row",
-    paddingHorizontal: 20,
-    marginBottom: 12,
-    gap: 8,
-  },
-  filterChip: {
-    backgroundColor: "#131b2e",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#1e293b",
-  },
-  filterChipActive: {
-    backgroundColor: "#f59e0b",
-    borderColor: "#f59e0b",
-  },
-  filterText: {
-    color: "#94a3b8",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  filterTextActive: {
-    color: "#000000",
-  },
-  tipCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(245, 158, 11, 0.12)",
-    padding: 14,
-    borderRadius: 16,
-    marginHorizontal: 20,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.25)",
-    gap: 10,
-  },
-  tipText: {
-    color: "#cbd5e1",
-    fontSize: 12,
-    flex: 1,
-    lineHeight: 16,
   },
   loadingContainer: {
     alignItems: "center",

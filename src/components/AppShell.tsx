@@ -1,9 +1,9 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Home, Users, MapPin, Route as RouteIcon, User as UserIcon, LogOut } from "lucide-react";
+import { Home, Users, MapPin, Route as RouteIcon, User as UserIcon, LogOut, Siren } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { useSecureway } from "@/lib/secureway-store";
 import { logoutUnlessJourneyActive } from "@/lib/safe-journey-store";
-import { supabase } from "@/integrations/supabase/client";
+import { startCircle, useCircle } from "@/lib/circle-store";
 import { auth as firebaseAuth } from "@/integrations/firebase/client";
 
 const tabs = [
@@ -29,6 +29,9 @@ export function AppShell({
   const location = useLocation();
 
   const { user } = useSecureway();
+  const othersInDanger = useCircle().circle?.alerts.filter((a) => !a.mine) ?? [];
+
+  useEffect(startCircle, []);
 
   useEffect(() => {
     // If user is already authenticated in SecureWay, allow full access
@@ -69,6 +72,18 @@ export function AppShell({
           </div>
         </div>
       </header>
+
+      {othersInDanger.length > 0 && location.pathname !== "/app/circle" && (
+        <Link
+          to="/app/circle"
+          role="alert"
+          className="block bg-emergency text-emergency-foreground px-4 py-3 text-center text-sm font-semibold"
+        >
+          <Siren className="inline size-4 mr-2 animate-pulse" />
+          {othersInDanger.map((a) => a.name).join(", ")} {othersInDanger.length === 1 ? "needs" : "need"} help. Tap to
+          see where.
+        </Link>
+      )}
 
       <main className={`${maxWidth} mx-auto px-4 sm:px-6 pt-6`}>{children}</main>
 

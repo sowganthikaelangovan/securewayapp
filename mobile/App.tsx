@@ -1,7 +1,7 @@
 import { registerRootComponent } from "expo";
 import React, { useEffect } from "react";
 import { StatusBar, LogBox } from "react-native";
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { useSecureway, bootstrapSecureway } from "@/lib/secureway-store";
@@ -22,10 +22,15 @@ import { LoginScreen } from "./screens/LoginScreen";
 import { SafeJourneySetupScreen } from "./screens/SafeJourneySetupScreen";
 import { SafeJourneyActiveScreen } from "./screens/SafeJourneyActiveScreen";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { CircleScreen } from "./screens/CircleScreen";
+import { VoiceGuideScreen } from "./screens/VoiceGuideScreen";
+import { LinkedAlertBanner } from "./components/LinkedAlertBanner";
 import { bootstrapSafeJourneyStore } from "@/lib/safe-journey-store";
+import { startCircle } from "@/lib/circle-store";
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
+const navigationRef = createNavigationContainerRef<any>();
 
 function TabNavigator() {
   return (
@@ -107,6 +112,7 @@ export default function App() {
   useEffect(() => {
     bootstrapSecureway();
     bootstrapSafeJourneyStore();
+    startCircle();
   }, [user?.id]);
 
   if (!user) {
@@ -119,12 +125,15 @@ export default function App() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <StatusBar barStyle="light-content" />
+      <LinkedAlertBanner onPress={() => navigationRef.navigate("Circle")} />
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="MainTabs" component={TabNavigator} />
         <Stack.Screen name="SafeJourneySetup" component={SafeJourneySetupScreen} />
         <Stack.Screen name="SafeJourneyActive" component={SafeJourneyActiveScreen} />
+        <Stack.Screen name="Circle" component={CircleScreen} />
+        <Stack.Screen name="VoiceGuide" component={VoiceGuideScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

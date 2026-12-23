@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
-import { Star, Clock, Footprints, Lightbulb, Search, MapPin, Loader2, Navigation } from "lucide-react";
+import { Clock, Footprints, Search, MapPin, Loader2, Navigation } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useSecureway } from "@/lib/secureway-store";
 import { getCurrentLiveLocation, reverseGeocodeCoords } from "@/lib/location-service";
-import { calculateSafeRoutes, ComputedRoute } from "@/lib/maps-service";
+import { calculateSafeRoutes, directionsUrl, type ComputedRoute } from "@/lib/maps-service";
 
 export const Route = createFileRoute("/app/routes")({
-  head: () => ({ meta: [{ title: "Safe routes · SecureWay" }] }),
+  head: () => ({ meta: [{ title: "Routes · SecureWay" }] }),
   component: RoutesPage,
 });
 
@@ -40,7 +40,7 @@ function RoutesPage() {
       if (origin.lat === 0 && origin.lng === 0) {
         const fresh = await getCurrentLiveLocation();
         if (fresh) origin = fresh;
-        else throw new Error("Please enable location access to find safe routes from your position.");
+        else throw new Error("Please enable location access to find routes from your position.");
       }
 
       const results = await calculateSafeRoutes(origin, destination);
@@ -53,9 +53,9 @@ function RoutesPage() {
   };
 
   return (
-    <AppShell title="Safe routes">
+    <AppShell title="Routes">
       <p className="text-sm text-muted-foreground">
-        Calculate real well-lit and populated paths from your live location to any destination.
+        Walking routes from where you are. Ask the voice guide what is known about the area.
       </p>
 
       {/* Start Location Pill */}
@@ -99,13 +99,13 @@ function RoutesPage() {
         {loading ? (
           <div className="py-12 text-center text-sm text-muted-foreground flex flex-col items-center gap-2">
             <Loader2 className="size-6 animate-spin text-info" />
-            <p>Computing safe walking corridors via Google Maps...</p>
+            <p>Looking for walking routes...</p>
           </div>
         ) : computedRoutes.length === 0 ? (
           <div className="py-12 text-center text-sm text-muted-foreground border border-dashed border-border rounded-3xl p-6">
             <Navigation className="size-8 mx-auto text-muted-foreground/50 mb-2" />
             <p className="font-semibold text-foreground">No Route Calculated Yet</p>
-            <p className="mt-1 text-xs text-muted-foreground">Type a destination above to evaluate well-lit paths.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Type a destination above.</p>
           </div>
         ) : (
           computedRoutes.map((r) => (
@@ -115,27 +115,32 @@ function RoutesPage() {
                   <h3 className="font-semibold">{r.name}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">{r.startAddress} → {r.endAddress}</p>
                 </div>
-                <div className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold inline-flex items-center gap-1 bg-safe/15 text-safe-foreground">
-                  <Star className="size-3.5 fill-current" /> {r.safetyScore}% Safe
-                </div>
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
-                <Tag icon={Clock} label={`${r.duration} (${r.distance})`} />
-                <Tag icon={Footprints} label={`${r.crowdLevel} activity`} />
-                <Tag icon={Lightbulb} label={`${r.litLevel} lighting`} />
+              <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                <Tag icon={Clock} label={r.duration} />
+                <Tag icon={Footprints} label={r.distance} />
               </div>
-              <button
-                onClick={() => alert(`Navigation started for ${r.name}!`)}
-                className="mt-4 w-full rounded-full bg-foreground text-background py-2.5 text-sm font-medium hover:opacity-90 transition-opacity"
+              <a
+                href={startUrl(r)}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 block text-center w-full rounded-full bg-foreground text-background py-2.5 text-sm font-medium hover:opacity-90 transition-opacity"
               >
-                Start navigation
-              </button>
+                Start in Google Maps
+              </a>
             </div>
           ))
         )}
       </div>
     </AppShell>
   );
+}
+
+function startUrl({ routeCoordinates }: ComputedRoute) {
+  const [from, to] = [routeCoordinates[0], routeCoordinates[routeCoordinates.length - 1]];
+  const middle = routeCoordinates[Math.floor(routeCoordinates.length / 2)];
+  const point = ([lng, lat]: [number, number]) => ({ lat, lng });
+  return directionsUrl(point(from), point(to), true, point(middle));
 }
 
 function Tag({ icon: Icon, label }: any) {

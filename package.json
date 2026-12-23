@@ -26,7 +26,8 @@
     "test:load:quick": "node load-tests/load-test.js --quick",
     "test:load:report": "node load-tests/generate-load-test-cases.js",
     "test:journey": "node tests/safe-journey.test.js",
-    "test:alert": "node --test tests/journey-alert.test.mjs",
+    "test:alert": "node --test tests/journey-alert.test.mjs tests/circle.test.mjs",
+    "test:guide": "node --test tests/voice-guide.test.mjs",
     "test:all": "npm run test:journey && npm run test:selenium && npm run test:appium && npm run security:audit && npm run test:load:quick"
   },
   "dependencies": {
@@ -85,6 +86,8 @@
     "expo-location": "~58.0.20",
     "expo-notifications": "~58.1.7",
     "expo-sms": "~58.0.2",
+    "expo-speech": "~58.0.4",
+    "expo-speech-recognition": "^58.2.0",
     "expo-task-manager": "~58.0.13",
     "expo-web-browser": "~58.0.7",
     "firebase": "^12.18.0",

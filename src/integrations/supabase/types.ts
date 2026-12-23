@@ -283,6 +283,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      circle_state: { Args: Record<PropertyKey, never>; Returns: Json }
+      create_circle_code: { Args: { p_name: string }; Returns: Json }
+      join_circle: { Args: { p_code: string; p_name: string }; Returns: Json }
+      leave_circle: { Args: Record<PropertyKey, never>; Returns: undefined }
+      save_push_token: { Args: { p_token: string }; Returns: undefined }
+      raise_circle_alert: { Args: { p_lat: number | null; p_lng: number | null }; Returns: number }
+      move_circle_alert: { Args: { p_lat: number; p_lng: number }; Returns: undefined }
+      end_circle_alert: { Args: Record<PropertyKey, never>; Returns: undefined }
       check_overdue_safe_journeys: {
         Args: Record<PropertyKey, never>
         Returns: number

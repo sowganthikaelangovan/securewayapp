@@ -44,6 +44,23 @@ The phone can be off or broken after step 1.
    select vault.create_secret('SAME_TEXT_AS_JOURNEY_CRON_SECRET', 'journey_cron_secret');
    ```
 
+## Linked phones
+
+Steps 1 to 3 are enough for codes, alerts and live location while the app is open on the other
+phone. It asks the server every 5 seconds. Twilio is not needed.
+
+An alert on a phone where the app is **closed** needs a push, which Expo Go on Android cannot get:
+
+1. `npx eas-cli init` (free Expo account) adds the EAS project id to `app.json`.
+2. Android: upload the Firebase service account key with `npx eas-cli credentials` (FCM V1).
+   iPhone: needs a paid Apple developer account.
+3. Do step 5 above, so that the database job can call the function that sends the push.
+4. Install a development build: `npm run android`. It also turns on the voice guide's microphone.
+
+```sql
+select started_at, ended_at, push_status, push_attempts from circle_alerts order by started_at desc limit 10;
+```
+
 ## If no message arrives
 
 ```sql
@@ -55,4 +72,5 @@ select status_code, content, error_msg from net._http_response order by created 
 ## Tests
 
 `npm run test:alert` runs the migrations in a temporary local PostgreSQL and checks the whole path
-with a fake Twilio. It needs PostgreSQL 14 or newer and Node 22.18 or newer.
+with a fake Twilio, and the linked phones with a fake push service. It needs PostgreSQL 14 or newer
+and Node 22.18 or newer. `npm run test:guide` checks what the voice guide understands and says.
