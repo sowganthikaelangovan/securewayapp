@@ -140,7 +140,7 @@ function SafeJourneyPage() {
     setMapImageError(false);
     try {
       const origin = originCoords || { lat: user?.lat || 12.9716, lng: user?.lng || 77.5946 };
-      const resolved = await searchLocationCoordinates(targetText);
+      const resolved = await searchLocationCoordinates(targetText, origin);
 
       if (!resolved) {
         alert("Destination coordinates could not be resolved. Please try a more specific address or landmark.");
@@ -877,7 +877,7 @@ function SafeJourneyPage() {
                       </div>
 
                       {computedRoute && (
-                        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#1E293B] text-[11px]">
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#1E293B] text-[11px]">
                           <div>
                             <span className="text-[#94A3B8]">Est. Distance</span>
                             <p className="font-semibold text-[#F8FAFC]">{computedRoute.distance}</p>
@@ -885,12 +885,6 @@ function SafeJourneyPage() {
                           <div>
                             <span className="text-[#94A3B8]">Walk Duration</span>
                             <p className="font-semibold text-[#F8FAFC]">{computedRoute.duration}</p>
-                          </div>
-                          <div>
-                            <span className="text-[#94A3B8]">Safety Score</span>
-                            <p className="font-semibold text-[#10B981]">
-                              🛡️ {computedRoute.safetyScore}%
-                            </p>
                           </div>
                         </div>
                       )}

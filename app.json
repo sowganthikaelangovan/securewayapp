@@ -17,6 +17,8 @@
         "NSLocationAlwaysAndWhenInUseUsageDescription": "SecureWay continuously shares live location updates with your emergency contacts while using the app and in the background.",
         "NSLocationAlwaysUsageDescription": "SecureWay tracks your live location in the background to ensure your safety shield remains active even when the app is closed.",
         "NSContactsUsageDescription": "SecureWay requires access to your phone contacts so you can easily select and add trusted emergency contacts.",
+        "NSMicrophoneUsageDescription": "SecureWay listens when you tap the microphone, so you can ask for a route.",
+        "NSSpeechRecognitionUsageDescription": "SecureWay turns your spoken question into text.",
         "UIBackgroundModes": ["location"]
       }
     },
@@ -29,10 +31,18 @@
         "ACCESS_BACKGROUND_LOCATION",
         "READ_CONTACTS",
         "SEND_SMS",
-        "CALL_PHONE"
+        "CALL_PHONE",
+        "RECORD_AUDIO"
       ]
     },
     "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SecureWay listens when you tap the microphone, so you can ask for a route.",
+          "speechRecognitionPermission": "SecureWay turns your spoken question into text."
+        }
+      ],
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
       [

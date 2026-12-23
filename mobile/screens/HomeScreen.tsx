@@ -15,6 +15,13 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSecureway, recordSos, clearAlert, Contact } from "@/lib/secureway-store";
 import { useSafeJourney } from "@/lib/safe-journey-store";
+import {
+  describeMyAlert,
+  endCircleAlert,
+  isMyAlertOn,
+  raiseCircleAlert,
+  useCircle,
+} from "@/lib/circle-store";
 import { AppHeader } from "../components/AppHeader";
 import { StatusBanner } from "../components/StatusBanner";
 import { SosButton } from "../components/SosButton";
@@ -23,6 +30,8 @@ import { getCurrentLiveLocation, reverseGeocodeCoords } from "@/lib/location-ser
 
 export function HomeScreen({ navigation }: any) {
   const { user, contacts } = useSecureway();
+  const circle = useCircle();
+  const status = user?.status === "alert" || isMyAlertOn(circle) ? "alert" : "safe";
   const { activeJourney, isGracePeriod, isAwaitingConfirmation } = useSafeJourney();
   const [sosModalVisible, setSosModalVisible] = useState(false);
   const [sosAddress, setSosAddress] = useState<string>("");
@@ -97,6 +106,7 @@ export function HomeScreen({ navigation }: any) {
 
   const handleSosPress = async () => {
     setSosModalVisible(true);
+    void raiseCircleAlert();
     try {
       let lat = user?.lat ?? 0;
       let lng = user?.lng ?? 0;
@@ -122,9 +132,10 @@ export function HomeScreen({ navigation }: any) {
 
   const handleClearAlert = async () => {
     try {
+      await endCircleAlert();
       await clearAlert();
     } catch (err) {
-      console.error("Clear alert error", err);
+      Alert.alert("Your linked phones still see the alert", (err as Error).message);
     }
   };
 
@@ -133,11 +144,11 @@ export function HomeScreen({ navigation }: any) {
       <AppHeader
         title={`Hi, ${user?.name?.split(" ")[0] ?? "SecureWay"}`}
         subtitle="Your safety shield is active"
-        isAlert={user?.status === "alert"}
+        isAlert={status === "alert"}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <StatusBanner status={user?.status ?? "safe"} onClearAlert={handleClearAlert} />
+        <StatusBanner status={status} alertDetail={describeMyAlert(circle)} onClearAlert={handleClearAlert} />
 
         {activeJourney && (
           <TouchableOpacity
@@ -183,7 +194,7 @@ export function HomeScreen({ navigation }: any) {
           </TouchableOpacity>
         )}
 
-        <SosButton onPress={handleSosPress} isAlert={user?.status === "alert"} />
+        <SosButton onPress={handleSosPress} isAlert={status === "alert"} />
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
@@ -206,6 +217,26 @@ export function HomeScreen({ navigation }: any) {
         />
 
         <QuickActionTile
+          title="Voice Guide"
+          subtitle="Ask for a route, or what is known about an area"
+          icon={<Ionicons name="mic" size={22} color="#22c55e" />}
+          iconBgColor="rgba(34, 197, 94, 0.15)"
+          onPress={() => navigation.navigate("VoiceGuide")}
+        />
+
+        <QuickActionTile
+          title="Linked Phones"
+          subtitle={
+            circle.circle
+              ? `${circle.circle.members.length} of 5 phones linked`
+              : "Alert 2 or 3 phones at once with a code"
+          }
+          icon={<Ionicons name="phone-portrait" size={22} color="#ef4444" />}
+          iconBgColor="rgba(239, 68, 68, 0.15)"
+          onPress={() => navigation.navigate("Circle")}
+        />
+
+        <QuickActionTile
           title="Share Live Location"
           subtitle="Allow trusted circle to track your path"
           icon={<Ionicons name="location" size={22} color="#0284c7" />}
@@ -222,8 +253,8 @@ export function HomeScreen({ navigation }: any) {
         />
 
         <QuickActionTile
-          title="Find Safe Route"
-          subtitle="Curated well-lit & high activity paths"
+          title="Find a Route"
+          subtitle="Walking routes from where you are"
           icon={<Ionicons name="navigate" size={22} color="#f59e0b" />}
           iconBgColor="rgba(245, 158, 11, 0.15)"
           onPress={() => navigation.navigate("Routes")}
@@ -243,9 +274,10 @@ export function HomeScreen({ navigation }: any) {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalTitle}>Emergency SOS Sent!</Text>
+            <Text style={styles.modalTitle}>SOS is on</Text>
             <Text style={styles.modalSub}>
-              Your live GPS coordinates were broadcasted to {contacts.length} emergency contacts.
+              {describeMyAlert(circle)}
+              {contacts.length > 0 && " Your contacts get the SMS only after you press send."}
             </Text>
 
             {sosAddress ? (

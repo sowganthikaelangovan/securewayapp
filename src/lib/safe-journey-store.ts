@@ -1,6 +1,7 @@
 // Unified Safe Journey Store & Controller
 // Manages the Dead Man's Switch journey lifecycle, real-time sync, local persistence, and emergency triggers.
 
+import { isMyAlertOn } from "./circle-store";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logout, recordSos, updateMyLocation } from "./secureway-store";
@@ -441,6 +442,9 @@ export async function cancelSafeJourney(journeyId: string): Promise<void> {
 export async function logoutUnlessJourneyActive(): Promise<void> {
   if (currentJourneyState.activeJourney || (await loadPersistedJourney())) {
     throw new Error("A Safe Journey is still running. Check in or cancel it before you sign out.");
+  }
+  if (isMyAlertOn()) {
+    throw new Error("Your SOS alert is still on. Clear it before you sign out.");
   }
   await logout();
 }

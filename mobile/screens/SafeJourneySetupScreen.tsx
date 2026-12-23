@@ -80,7 +80,7 @@ export function SafeJourneySetupScreen({ navigation }: any) {
     setSearchingRoute(true);
     try {
       const origin = originCoords || { lat: user?.lat || 12.9716, lng: user?.lng || 77.5946 };
-      const resolved = await searchLocationCoordinates(destinationInput);
+      const resolved = await searchLocationCoordinates(destinationInput, origin);
 
       if (!resolved) {
         throw new Error("Could not find coordinates for this destination. Please try another address.");
@@ -92,7 +92,6 @@ export function SafeJourneySetupScreen({ navigation }: any) {
         lng: resolved.lng,
       });
 
-      // Calculate path with safety metrics
       const calculated = await calculateSafeRoutes(origin, { lat: resolved.lat, lng: resolved.lng });
       if (calculated.length > 0) {
         const topRoute = calculated[0];
@@ -279,10 +278,6 @@ export function SafeJourneySetupScreen({ navigation }: any) {
                 <View style={styles.routeStatItem}>
                   <Text style={styles.statLabel}>EST. TIME</Text>
                   <Text style={styles.statValue}>{computedRoute.duration}</Text>
-                </View>
-                <View style={styles.routeStatItem}>
-                  <Text style={styles.statLabel}>SAFETY SCORE</Text>
-                  <Text style={[styles.statValue, { color: "#22c55e" }]}>{computedRoute.safetyScore}/100</Text>
                 </View>
               </View>
             )}

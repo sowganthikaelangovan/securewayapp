@@ -90,6 +90,7 @@ export async function getCurrentLiveLocation(): Promise<{ lat: number; lng: numb
   if (!Location) return null;
 
   try {
+    if (!(await requestForegroundLocationPermission())) return null;
     const pos = await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy?.High ?? 4,
     });

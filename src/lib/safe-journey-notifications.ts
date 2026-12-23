@@ -214,3 +214,51 @@ export async function cancelJourneyNotifications() {
     console.warn("Error cancelling notifications:", err);
   }
 }
+
+// ---------- Linked phones ----------
+const ALERT_CHANNEL = "alerts"; // the push sender uses the same id
+
+async function prepareAlertChannel(Notifications: typeof import("expo-notifications")) {
+  // Android only shows a pop-up for channels of high importance. Other systems ignore this.
+  await Notifications.setNotificationChannelAsync(ALERT_CHANNEL, {
+    name: "Emergency alerts",
+    importance: Notifications.AndroidImportance.MAX,
+  });
+}
+
+export async function notifyLinkedPhoneAlert(name: string) {
+  const title = `${name} needs help`;
+  const body = "Open SecureWay to see where they are.";
+  try {
+    if (isWeb) {
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(title, { body, icon: "/favicon.ico", requireInteraction: true });
+      }
+      return;
+    }
+    const Notifications = await getExpoNotifications();
+    if (!Notifications) return;
+    await prepareAlertChannel(Notifications);
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body, sound: true },
+      trigger: { channelId: ALERT_CHANNEL },
+    });
+  } catch (err) {
+    // Chrome on Android refuses notifications from a page. The in-app banner still shows.
+    console.warn("Could not show the alert notification:", err);
+  }
+}
+
+// Null where remote push cannot work: browsers, Expo Go on Android, or no EAS project set up.
+export async function getPushToken(): Promise<string | null> {
+  const Notifications = await getExpoNotifications();
+  if (!Notifications) return null;
+  try {
+    if (!(await requestNotificationPermissions())) return null;
+    await prepareAlertChannel(Notifications);
+    return (await Notifications.getExpoPushTokenAsync()).data;
+  } catch (err) {
+    console.warn("Push is not available on this phone:", err);
+    return null;
+  }
+}

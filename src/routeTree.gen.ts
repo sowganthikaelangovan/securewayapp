@@ -11,7 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppCircleRouteImport } from './routes/app/circle'
 import { Route as AppContactsRouteImport } from './routes/app/contacts'
+import { Route as AppGuideRouteImport } from './routes/app/guide'
 import { Route as AppJourneyRouteImport } from './routes/app/journey'
 import { Route as AppLocationRouteImport } from './routes/app/location'
 import { Route as AppLoginRouteImport } from './routes/app/login'
@@ -28,9 +30,19 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/app/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppCircleRoute = AppCircleRouteImport.update({
+  id: '/app/circle',
+  path: '/app/circle',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppContactsRoute = AppContactsRouteImport.update({
   id: '/app/contacts',
   path: '/app/contacts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppGuideRoute = AppGuideRouteImport.update({
+  id: '/app/guide',
+  path: '/app/guide',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppJourneyRoute = AppJourneyRouteImport.update({
@@ -61,7 +73,9 @@ const AppRoutesRoute = AppRoutesRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/app/circle': typeof AppCircleRoute
   '/app/contacts': typeof AppContactsRoute
+  '/app/guide': typeof AppGuideRoute
   '/app/journey': typeof AppJourneyRoute
   '/app/location': typeof AppLocationRoute
   '/app/login': typeof AppLoginRoute
@@ -71,7 +85,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/app/circle': typeof AppCircleRoute
   '/app/contacts': typeof AppContactsRoute
+  '/app/guide': typeof AppGuideRoute
   '/app/journey': typeof AppJourneyRoute
   '/app/location': typeof AppLocationRoute
   '/app/login': typeof AppLoginRoute
@@ -82,7 +98,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/app/circle': typeof AppCircleRoute
   '/app/contacts': typeof AppContactsRoute
+  '/app/guide': typeof AppGuideRoute
   '/app/journey': typeof AppJourneyRoute
   '/app/location': typeof AppLocationRoute
   '/app/login': typeof AppLoginRoute
@@ -94,7 +112,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/app/circle'
     | '/app/contacts'
+    | '/app/guide'
     | '/app/journey'
     | '/app/location'
     | '/app/login'
@@ -104,7 +124,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/app/circle'
     | '/app/contacts'
+    | '/app/guide'
     | '/app/journey'
     | '/app/location'
     | '/app/login'
@@ -114,7 +136,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/app/circle'
     | '/app/contacts'
+    | '/app/guide'
     | '/app/journey'
     | '/app/location'
     | '/app/login'
@@ -125,7 +149,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppCircleRoute: typeof AppCircleRoute
   AppContactsRoute: typeof AppContactsRoute
+  AppGuideRoute: typeof AppGuideRoute
   AppJourneyRoute: typeof AppJourneyRoute
   AppLocationRoute: typeof AppLocationRoute
   AppLoginRoute: typeof AppLoginRoute
@@ -150,11 +176,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/circle': {
+      id: '/app/circle'
+      path: '/app/circle'
+      fullPath: '/app/circle'
+      preLoaderRoute: typeof AppCircleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app/contacts': {
       id: '/app/contacts'
       path: '/app/contacts'
       fullPath: '/app/contacts'
       preLoaderRoute: typeof AppContactsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/guide': {
+      id: '/app/guide'
+      path: '/app/guide'
+      fullPath: '/app/guide'
+      preLoaderRoute: typeof AppGuideRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/journey': {
@@ -197,7 +237,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppCircleRoute: AppCircleRoute,
   AppContactsRoute: AppContactsRoute,
+  AppGuideRoute: AppGuideRoute,
   AppJourneyRoute: AppJourneyRoute,
   AppLocationRoute: AppLocationRoute,
   AppLoginRoute: AppLoginRoute,

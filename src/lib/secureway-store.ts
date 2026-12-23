@@ -79,6 +79,8 @@ export async function logout() {
     // ignore
   }
   try {
+    // Without a session this phone could never leave its group again.
+    await supabase.rpc("leave_circle");
     await supabase.auth.signOut();
   } catch (e) {
     // ignore

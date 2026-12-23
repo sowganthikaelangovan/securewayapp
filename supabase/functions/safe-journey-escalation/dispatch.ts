@@ -1,4 +1,4 @@
-// Sends queued Safe Journey alerts. No Deno or npm imports, so tests can run it in Node.
+// Sends queued Safe Journey messages and linked-phone pushes. No Deno or npm imports, so tests can run it in Node.
 
 export type AlertJob = {
   alert_id: string;
@@ -87,6 +87,58 @@ export async function dispatchAlerts(
         p_error: error,
       });
       return error === null;
+    })
+  );
+
+  const sent = results.filter(Boolean).length;
+  return { sent, failed: results.length - sent };
+}
+
+type PushJob = { alert_id: string; sender_name: string; tokens: string[] };
+
+// Expo's push service is free and needs no key: a push token only works for its own phone.
+async function sendPush(job: PushJob, fetchFn: typeof fetch): Promise<void> {
+  const res = await fetchFn("https://exp.host/--/api/v2/push/send", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(
+      job.tokens.map((to) => ({
+        to,
+        title: `${job.sender_name} needs help`,
+        body: "Open SecureWay to see where they are.",
+        sound: "default",
+        priority: "high",
+        channelId: "alerts",
+      }))
+    ),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error(`Expo push ${res.status}`);
+
+  const { data } = (await res.json()) as { data: { status: string; message?: string }[] };
+  const errors = data.filter((ticket) => ticket.status !== "ok");
+  if (errors.length > 0) console.error("Expo push refused:", errors);
+  // Trying again would repeat the push on the phones that did get it.
+  if (errors.length === data.length) throw new Error("Expo push refused for every phone");
+}
+
+export async function dispatchPushes(
+  rpc: Rpc,
+  fetchFn: typeof fetch = fetch
+): Promise<{ sent: number; failed: number }> {
+  const jobs = (await rpc("claim_circle_pushes", {})) as PushJob[];
+
+  const results = await Promise.all(
+    jobs.map(async (job) => {
+      let ok = true;
+      try {
+        if (job.tokens.length > 0) await sendPush(job, fetchFn);
+      } catch (err) {
+        console.error("Push failed:", err);
+        ok = false;
+      }
+      await rpc("finish_circle_push", { p_alert_id: job.alert_id, p_ok: ok });
+      return ok;
     })
   );
 

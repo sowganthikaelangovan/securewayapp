@@ -1,4 +1,5 @@
-// Real route calculation and safety scoring service using Google Maps Directions API / Geocoding API with OSRM fallback.
+// Place search (Photon first) and walking routes (Mapbox first), each with fallbacks.
+// Routes carry no safety score: none of these services knows how safe a street is.
 
 export type ComputedRoute = {
   id: string;
@@ -7,18 +8,55 @@ export type ComputedRoute = {
   distanceKm: number;
   duration: string;
   durationMins: number;
-  safetyScore: number; // 0 - 100
-  litLevel: "High" | "Medium" | "Low";
-  crowdLevel: "Busy" | "Moderate" | "Quiet";
-  highlights: string[];
-  polyline?: string;
-  routeCoordinates?: [number, number][];
+  routeCoordinates: [number, number][]; // [lng, lat]
   steps: { instruction: string; distance: string }[];
   startAddress: string;
   endAddress: string;
 };
 
-export async function searchLocationCoordinates(query: string): Promise<{ lat: number; lng: number; formattedAddress: string } | null> {
+type LatLng = { lat: number; lng: number };
+
+// Opens Google Maps at a route. `via` keeps it on an alternative route instead of its own choice.
+export function directionsUrl(origin: LatLng, dest: LatLng, walking = true, via?: LatLng): string {
+  const params = new URLSearchParams({
+    api: "1",
+    origin: `${origin.lat},${origin.lng}`,
+    destination: `${dest.lat},${dest.lng}`,
+  });
+  if (walking) params.set("travelmode", "walking");
+  if (via) params.set("waypoints", `${via.lat},${via.lng}`);
+  return `https://www.google.com/maps/dir/?${params}`;
+}
+
+// A small OpenStreetMap map with a pin. Needs no key, unlike the Mapbox maps.
+export function mapEmbedUrl({ lat, lng }: LatLng): string {
+  const bbox = [lng - 0.006, lat - 0.004, lng + 0.006, lat + 0.004].map((n) => n.toFixed(5));
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lng}`;
+}
+
+const SEARCH_BOX_DEGREES = 0.5; // about 55 km each way
+
+// `near` prefers places around the user: many cities have an "MG Road".
+export async function searchLocationCoordinates(
+  query: string,
+  near?: LatLng
+): Promise<{ lat: number; lng: number; formattedAddress: string } | null> {
+  // 1. Photon knows Indian landmarks by their real names, where Mapbox offers a nearby address.
+  try {
+    const res = await fetch(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=1&lang=en${near ? `&lat=${near.lat}&lon=${near.lng}` : ""}`
+    );
+    const [place] = (await res.json()).features;
+    if (place) {
+      const { name, street, district, city, state } = place.properties;
+      const [lng, lat] = place.geometry.coordinates;
+      const parts = [name ?? street, district, city, state].filter(Boolean);
+      return { lat, lng, formattedAddress: [...new Set(parts)].join(", ") };
+    }
+  } catch (e) {
+    console.warn("Photon search failed:", e);
+  }
+
   const mapboxToken =
     (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_MAPBOX_ACCESS_TOKEN) ||
     (typeof import.meta !== "undefined" && (import.meta as any).env?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN) ||
@@ -26,14 +64,14 @@ export async function searchLocationCoordinates(query: string): Promise<{ lat: n
     process.env.MAPBOX_ACCESS_TOKEN ||
     "";
 
-  // 1. Primary: Mapbox Geocoding API (Fast, Free, No billing required)
+  // 2. Mapbox, better at street addresses. It always answers, so weak matches are dropped.
   if (mapboxToken) {
     try {
       const res = await fetch(
-        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${mapboxToken}`
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?country=in&access_token=${mapboxToken}${near ? `&proximity=${near.lng},${near.lat}` : ""}`
       );
       const data = await res.json();
-      if (data.features && data.features.length > 0) {
+      if (data.features?.[0]?.relevance >= 0.8) {
         const feat = data.features[0];
         return {
           lat: feat.center[1],
@@ -54,7 +92,11 @@ export async function searchLocationCoordinates(query: string): Promise<{ lat: n
   if (apiKey) {
     try {
       const res = await fetch(
-        `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&key=${apiKey}`
+        `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&key=${apiKey}${
+          near
+            ? `&bounds=${near.lat - SEARCH_BOX_DEGREES},${near.lng - SEARCH_BOX_DEGREES}|${near.lat + SEARCH_BOX_DEGREES},${near.lng + SEARCH_BOX_DEGREES}`
+            : ""
+        }`
       );
       const data = await res.json();
       if (data.status === "OK" && data.results && data.results.length > 0) {
@@ -70,19 +112,24 @@ export async function searchLocationCoordinates(query: string): Promise<{ lat: n
     }
   }
 
-  // Fallback: OpenStreetMap Nominatim
+  // Fallback: OpenStreetMap Nominatim. Its box is a hard limit, so search inside it first.
+  const box =
+    near &&
+    `&bounded=1&viewbox=${near.lng - SEARCH_BOX_DEGREES},${near.lat - SEARCH_BOX_DEGREES},${near.lng + SEARCH_BOX_DEGREES},${near.lat + SEARCH_BOX_DEGREES}`;
   try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`,
-      { headers: { "User-Agent": "SecureWay/1.0" } }
-    );
-    const data = await res.json();
-    if (Array.isArray(data) && data.length > 0) {
-      return {
-        lat: parseFloat(data[0].lat),
-        lng: parseFloat(data[0].lon),
-        formattedAddress: data[0].display_name,
-      };
+    for (const area of box ? [box, ""] : [""]) {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=en&q=${encodeURIComponent(query)}${area}`,
+        { headers: { "User-Agent": "SecureWay/1.0" } }
+      );
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        return {
+          lat: parseFloat(data[0].lat),
+          lng: parseFloat(data[0].lon),
+          formattedAddress: data[0].display_name,
+        };
+      }
     }
   } catch (e) {
     console.warn("OSM Search failed:", e);
@@ -99,7 +146,7 @@ export async function calculateSafeRoutes(
   let destAddress = "Destination";
 
   if (typeof destinationQueryOrCoords === "string") {
-    const resolved = await searchLocationCoordinates(destinationQueryOrCoords);
+    const resolved = await searchLocationCoordinates(destinationQueryOrCoords, origin);
     if (!resolved) {
       throw new Error(`Could not locate destination "${destinationQueryOrCoords}".`);
     }
@@ -144,11 +191,11 @@ export async function calculateSafeRoutes(
     }
   }
 
-  // Fallback: OSRM Routing Engine
+  // Fallback: OpenStreetMap's walking router
   return await fetchOsrmDirections(origin, destCoords, destAddress);
 }
 
-// Mapbox Directions API implementation with safety scoring & GeoJSON coordinates
+// Mapbox Directions API
 async function fetchMapboxDirections(
   origin: { lat: number; lng: number },
   dest: { lat: number; lng: number },
@@ -171,29 +218,13 @@ async function fetchMapboxDirections(
       distance: `${Math.round(s.distance)} m`,
     }));
 
-    let safetyScore = 96 - index * 5;
-    safetyScore = Math.min(99, Math.max(76, safetyScore));
-    const litLevel: "High" | "Medium" | "Low" = safetyScore > 90 ? "High" : "Medium";
-    const crowdLevel: "Busy" | "Moderate" | "Quiet" = safetyScore > 88 ? "Busy" : "Moderate";
-
     return {
       id: `mapbox-route-${index}-${Date.now()}`,
-      name:
-        index === 0
-          ? `Primary Safe Corridor (Via ${route.legs[0]?.summary || "Main Route"})`
-          : `Alternative Well-Lit Path ${index + 1}`,
+      name: routeName(index, route.legs[0]?.summary),
       distance: `${distKm} km`,
       distanceKm: distKm,
       duration: `${durationMins} mins`,
       durationMins,
-      safetyScore,
-      litLevel,
-      crowdLevel,
-      highlights: [
-        `${litLevel} street light coverage`,
-        `${crowdLevel} foot traffic corridor`,
-        "Verified by Mapbox Pedestrian Network",
-      ],
       routeCoordinates: route.geometry?.coordinates as [number, number][],
       steps,
       startAddress: "Current Location",
@@ -202,7 +233,7 @@ async function fetchMapboxDirections(
   });
 }
 
-// Google Directions API implementation with safety scoring
+// Google Directions API
 async function fetchGoogleDirections(
   origin: { lat: number; lng: number },
   dest: { lat: number; lng: number },
@@ -229,39 +260,16 @@ async function fetchGoogleDirections(
       distance: s.distance.text,
     }));
 
-    // Calculate dynamic safety score based on route characteristics
-    // Prefer main arterial roads, well-traveled paths, and shorter duration
-    const isMainRoute = index === 0;
-    let safetyScore = 95 - index * 5;
-    if (distKm < 2) safetyScore += 3;
-    if (steps.some((s: { instruction: string }) => s.instruction.toLowerCase().includes("main") || s.instruction.toLowerCase().includes("avenue") || s.instruction.toLowerCase().includes("boulevard"))) {
-      safetyScore += 2;
-    }
-    safetyScore = Math.min(99, Math.max(75, safetyScore));
-
-    const litLevel: "High" | "Medium" | "Low" = safetyScore > 90 ? "High" : safetyScore > 82 ? "Medium" : "Low";
-    const crowdLevel: "Busy" | "Moderate" | "Quiet" = safetyScore > 88 ? "Busy" : "Moderate";
-
-    const summaryName = route.summary
-      ? `Via ${route.summary}`
-      : `Safe Corridor ${index + 1} (${leg.start_address.split(",")[0]} → ${leg.end_address.split(",")[0]})`;
-
     return {
       id: `google-route-${index}-${Date.now()}`,
-      name: summaryName,
+      name: routeName(index, route.summary),
       distance: leg.distance.text,
       distanceKm: distKm,
       duration: leg.duration.text,
       durationMins,
-      safetyScore,
-      litLevel,
-      crowdLevel,
-      highlights: [
-        `${litLevel} street light coverage`,
-        `${crowdLevel} foot traffic corridor`,
-        "Verified by emergency safety model",
-      ],
-      polyline: route.overview_polyline?.points,
+      routeCoordinates: [leg.start_location, ...leg.steps.map((s: any) => s.end_location)].map(
+        (p: LatLng): [number, number] => [p.lng, p.lat]
+      ),
       steps,
       startAddress: leg.start_address,
       endAddress: leg.end_address || destAddress,
@@ -269,13 +277,14 @@ async function fetchGoogleDirections(
   });
 }
 
-// OSRM (Open Source Routing Machine) fallback for free walking route calculation
+// OSRM. The better known router.project-osrm.org only knows cars, whatever the URL says,
+// so its times were driving times.
 async function fetchOsrmDirections(
   origin: { lat: number; lng: number },
   dest: { lat: number; lng: number },
   destAddress: string
 ): Promise<ComputedRoute[]> {
-  const url = `https://router.project-osrm.org/route/v1/foot/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?overview=full&steps=true&alternatives=true`;
+  const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
 
   const res = await fetch(url);
   const data = await res.json();
@@ -294,33 +303,22 @@ async function fetchOsrmDirections(
       distance: `${Math.round(s.distance)} m`,
     }));
 
-    let safetyScore = 96 - index * 6;
-    safetyScore = Math.min(98, Math.max(78, safetyScore));
-
-    const litLevel: "High" | "Medium" | "Low" = safetyScore > 90 ? "High" : "Medium";
-    const crowdLevel: "Busy" | "Moderate" | "Quiet" = safetyScore > 88 ? "Busy" : "Moderate";
-
     return {
       id: `osrm-route-${index}-${Date.now()}`,
-      name: index === 0 ? "Primary Well-Lit Safe Route" : `Alternative Safe Path ${index + 1}`,
+      name: routeName(index, route.legs[0]?.summary),
       distance: `${distKm} km`,
       distanceKm: distKm,
       duration: `${durationMins} mins`,
       durationMins,
-      safetyScore,
-      litLevel,
-      crowdLevel,
-      highlights: [
-        `${litLevel} street light coverage`,
-        `${crowdLevel} pedestrian activity`,
-        "Live GPS collision & detour monitor active",
-      ],
+      routeCoordinates: route.geometry.coordinates as [number, number][],
       steps,
       startAddress: "Current Location",
       endAddress: destAddress,
     };
   });
 }
+
+const routeName = (index: number, via?: string) => `Route ${index + 1}${via ? ` via ${via}` : ""}`;
 
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>?/gm, "");

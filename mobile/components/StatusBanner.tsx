@@ -4,10 +4,11 @@ import { Ionicons } from "@expo/vector-icons";
 
 interface StatusBannerProps {
   status: "safe" | "alert";
+  alertDetail: string;
   onClearAlert?: () => void;
 }
 
-export function StatusBanner({ status, onClearAlert }: StatusBannerProps) {
+export function StatusBanner({ status, alertDetail, onClearAlert }: StatusBannerProps) {
   const isAlert = status === "alert";
 
   return (
@@ -20,8 +21,8 @@ export function StatusBanner({ status, onClearAlert }: StatusBannerProps) {
           </Text>
           <Text style={styles.statusSub}>
             {isAlert
-              ? "Your live coordinates have been broadcasted to emergency contacts."
-              : "Tap SOS below to instantly notify trusted contacts with live location."}
+              ? alertDetail
+              : "Tap SOS below to alert your linked phones and write to your contacts."}
           </Text>
         </View>
 
