@@ -1,1 +1,5 @@
 project_id = "mittvvclsehoconuygzm"
+
+# Called by a database job, which has no user JWT. The function checks x-cron-secret itself.
+[functions.safe-journey-escalation]
+verify_jwt = false

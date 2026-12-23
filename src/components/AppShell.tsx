@@ -1,7 +1,8 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Home, Users, MapPin, Route as RouteIcon, User as UserIcon, LogOut } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
-import { logout, useSecureway } from "@/lib/secureway-store";
+import { useSecureway } from "@/lib/secureway-store";
+import { logoutUnlessJourneyActive } from "@/lib/safe-journey-store";
 import { supabase } from "@/integrations/supabase/client";
 import { auth as firebaseAuth } from "@/integrations/firebase/client";
 
@@ -54,7 +55,12 @@ export function AppShell({
           <div className="flex items-center gap-2">
             {headerRight}
             <button
-              onClick={async () => { await logout(); navigate({ to: "/app/login" }); }}
+              onClick={() =>
+                logoutUnlessJourneyActive().then(
+                  () => navigate({ to: "/app/login" }),
+                  (err: Error) => alert(err.message),
+                )
+              }
               className="p-2 rounded-full hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
               aria-label="Sign out"
             >

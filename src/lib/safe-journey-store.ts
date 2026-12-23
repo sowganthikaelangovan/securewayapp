@@ -3,7 +3,9 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { recordSos, updateMyLocation } from "./secureway-store";
+import { logout, recordSos, updateMyLocation } from "./secureway-store";
+import { ensureDbUser } from "./db-user";
+import { toE164 } from "./phone";
 import {
   scheduleJourneyNotifications,
   triggerArrivalPromptNotification,
@@ -12,6 +14,8 @@ import {
   cancelJourneyNotifications,
 } from "./safe-journey-notifications";
 import {
+  isLocalJourneyId,
+  newLocalJourneyId,
   startJourneyLocationTracking,
   stopJourneyLocationTracking,
 } from "./safe-journey-location";
@@ -59,10 +63,16 @@ export type LocationBreadcrumb = {
   recordedAt: string;
 };
 
+export type JourneyAlert = {
+  contactName: string;
+  status: "pending" | "sending" | "sent" | "failed" | "cancelled";
+};
+
 type JourneyState = {
   activeJourney: SafeJourney | null;
   breadcrumbs: LocationBreadcrumb[];
   recentJourneys: SafeJourney[];
+  alerts: JourneyAlert[]; // delivery status of the active journey's emergency messages
   loading: boolean;
 };
 
@@ -70,6 +80,7 @@ const INITIAL_STATE: JourneyState = {
   activeJourney: null,
   breadcrumbs: [],
   recentJourneys: [],
+  alerts: [],
   loading: false,
 };
 
@@ -152,7 +163,7 @@ function mapDbToJourney(row: any): SafeJourney {
 // =================== ACTIONS ===================
 
 export interface CreateJourneyInput {
-  userId: string;
+  user: { id: string; name: string; phone: string };
   startName: string;
   startLat: number;
   startLng: number;
@@ -162,18 +173,66 @@ export interface CreateJourneyInput {
   routeGeometry?: [number, number][];
   estimatedDurationMinutes: number;
   gracePeriodMinutes: number;
-  emergencyContactIds: string[];
+  emergencyContacts: { id: string; name: string; phone: string }[];
   shareLiveLocation: boolean;
 }
 
+// Saves the journey on the server, which then watches the deadline on its own.
+async function saveJourneyOnServer(
+  journey: SafeJourney,
+  input: CreateJourneyInput,
+  guardians: { name: string; phone: string }[]
+): Promise<SafeJourney> {
+  const userId = await ensureDbUser();
+
+  const { error: profileError } = await supabase
+    .from("profiles")
+    .upsert({ id: userId, name: input.user.name, phone: input.user.phone });
+  if (profileError) throw new Error(profileError.message);
+
+  const { data, error } = await supabase
+    .from("safe_journeys")
+    .insert({
+      user_id: userId,
+      start_name: journey.startName,
+      start_lat: journey.startLat,
+      start_lng: journey.startLng,
+      destination_name: journey.destinationName,
+      destination_lat: journey.destinationLat,
+      destination_lng: journey.destinationLng,
+      route_geometry: journey.routeGeometry,
+      expected_arrival_at: journey.expectedArrivalAt,
+      estimated_duration_minutes: journey.estimatedDurationMinutes,
+      grace_period_minutes: journey.gracePeriodMinutes,
+      escalation_at: journey.escalationAt,
+      last_known_lat: journey.startLat,
+      last_known_lng: journey.startLng,
+      last_location_updated_at: journey.lastLocationUpdatedAt,
+      share_live_location: journey.shareLiveLocation,
+      emergency_contact_ids: journey.emergencyContactIds,
+      emergency_contacts: guardians,
+      status: "active",
+    })
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return mapDbToJourney(data);
+}
+
 export async function startSafeJourney(input: CreateJourneyInput): Promise<SafeJourney> {
+  const guardians = input.emergencyContacts.map((c) => {
+    const phone = toE164(c.phone);
+    if (!phone) throw new Error(`${c.name}'s phone number is not valid: ${c.phone}`);
+    return { name: c.name, phone };
+  });
+
   const now = new Date();
   const arrivalTime = new Date(now.getTime() + input.estimatedDurationMinutes * 60 * 1000);
   const escalationTime = new Date(arrivalTime.getTime() + input.gracePeriodMinutes * 60 * 1000);
 
-  const newJourney: SafeJourney = {
-    id: "journey-" + Date.now() + "-" + Math.random().toString(36).substring(2, 7),
-    userId: input.userId,
+  let journey: SafeJourney = {
+    id: newLocalJourneyId(),
+    userId: input.user.id,
     startName: input.startName,
     startLat: input.startLat,
     startLng: input.startLng,
@@ -189,31 +248,39 @@ export async function startSafeJourney(input: CreateJourneyInput): Promise<SafeJ
     lastKnownLng: input.startLng,
     lastLocationUpdatedAt: now.toISOString(),
     shareLiveLocation: input.shareLiveLocation,
-    emergencyContactIds: input.emergencyContactIds,
+    emergencyContactIds: input.emergencyContacts.map((c) => c.id),
     status: "active",
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
 
-  // 1. Instantly update local state so UI transitions with zero latency
+  // 1. Save on the server first: location tracking needs the server's journey id.
+  // Without a server the journey still runs as a local timer, and the UI says so.
+  try {
+    journey = await saveJourneyOnServer(journey, input, guardians);
+  } catch (err) {
+    console.warn("Journey is not saved on the server; automatic alerts are off:", err);
+  }
+
   setJourneyState((s) => ({
     ...s,
-    activeJourney: newJourney,
-    breadcrumbs: [{ journeyId: newJourney.id, lat: input.startLat, lng: input.startLng, recordedAt: now.toISOString() }],
+    activeJourney: journey,
+    alerts: [],
+    breadcrumbs: [{ journeyId: journey.id, lat: input.startLat, lng: input.startLng, recordedAt: now.toISOString() }],
   }));
 
   // 2. Schedule local reminder & arrival check-in notifications
   void scheduleJourneyNotifications({
-    journeyId: newJourney.id,
+    journeyId: journey.id,
     destinationName: input.destinationName,
     expectedArrivalAt: arrivalTime,
     gracePeriodMinutes: input.gracePeriodMinutes,
   });
 
   // 3. Start background location tracking
-  void startJourneyLocationTracking(newJourney.id, (coords) => {
+  void startJourneyLocationTracking(journey.id, (coords) => {
     setJourneyState((s) => {
-      if (!s.activeJourney || s.activeJourney.id !== newJourney.id) return s;
+      if (!s.activeJourney || s.activeJourney.id !== journey.id) return s;
       return {
         ...s,
         activeJourney: {
@@ -224,90 +291,48 @@ export async function startSafeJourney(input: CreateJourneyInput): Promise<SafeJ
         },
         breadcrumbs: [
           ...s.breadcrumbs,
-          { journeyId: newJourney.id, lat: coords.lat, lng: coords.lng, recordedAt: new Date().toISOString() },
+          { journeyId: journey.id, lat: coords.lat, lng: coords.lng, recordedAt: new Date().toISOString() },
         ],
       };
     });
     void updateMyLocation(coords.lat, coords.lng);
   });
 
-  // 4. Persist to Supabase if valid user
-  if (input.userId && !input.userId.startsWith("guest-")) {
-    try {
-      const { data, error } = await supabase
-        .from("safe_journeys")
-        .insert({
-          user_id: input.userId,
-          start_name: input.startName,
-          start_lat: input.startLat,
-          start_lng: input.startLng,
-          destination_name: input.destinationName,
-          destination_lat: input.destinationLat,
-          destination_lng: input.destinationLng,
-          route_geometry: input.routeGeometry as any,
-          expected_arrival_at: arrivalTime.toISOString(),
-          estimated_duration_minutes: input.estimatedDurationMinutes,
-          grace_period_minutes: input.gracePeriodMinutes,
-          escalation_at: escalationTime.toISOString(),
-          last_known_lat: input.startLat,
-          last_known_lng: input.startLng,
-          last_location_updated_at: now.toISOString(),
-          share_live_location: input.shareLiveLocation,
-          emergency_contact_ids: input.emergencyContactIds,
-          status: "active",
-        })
-        .select()
-        .single();
-
-      if (data) {
-        const persisted = mapDbToJourney(data);
-        setJourneyState((s) => ({ ...s, activeJourney: persisted }));
-        return persisted;
-      }
-      if (error) {
-        console.warn("Supabase journey insert note:", error.message);
-      }
-    } catch (e) {
-      console.warn("Supabase journey offline/sync note:", e);
-    }
-  }
-
-  return newJourney;
+  return journey;
 }
 
 // User confirms "YES, I'M SAFE" / "I'VE ARRIVED SAFELY"
-export async function confirmSafeArrival(journeyId: string): Promise<boolean> {
+// Throws if the server cannot be told: it would still alert the guardians, so the journey
+// must stay on screen for another try.
+export async function confirmSafeArrival(journeyId: string): Promise<void> {
   const current = currentJourneyState.activeJourney;
 
-  // 1. Immediately update local state
+  if (current && !isLocalJourneyId(journeyId)) {
+    const { error } = await supabase.rpc("confirm_safe_arrival", {
+      p_journey_id: journeyId,
+      p_user_id: current.userId,
+    });
+    if (error) {
+      console.warn("confirm_safe_arrival failed:", error.message);
+      throw new Error("Could not reach the server. Your contacts may still be alerted. Please try again.");
+    }
+  }
+
+  finishLocalJourney(journeyId, "completed");
+}
+
+function finishLocalJourney(journeyId: string, status: "completed" | "cancelled") {
   setJourneyState((s) => {
     if (!s.activeJourney || s.activeJourney.id !== journeyId) return s;
-    const completed = { ...s.activeJourney, status: "completed" as SafeJourneyStatus };
     return {
       ...s,
       activeJourney: null,
-      recentJourneys: [completed, ...s.recentJourneys],
+      alerts: [],
+      recentJourneys: [{ ...s.activeJourney, status }, ...s.recentJourneys],
     };
   });
-
-  // 2. Stop tracking & cancel scheduled notifications
   void stopJourneyLocationTracking();
   void cancelJourneyNotifications();
-
-  // 3. Supabase RPC / update
-  try {
-    const uid = current?.userId;
-    if (uid && !uid.startsWith("guest-")) {
-      await supabase.rpc("confirm_safe_arrival", {
-        p_journey_id: journeyId,
-        p_user_id: uid,
-      });
-    }
-    return true;
-  } catch (err) {
-    console.warn("Supabase confirmSafeArrival note:", err);
-    return true;
-  }
 }
 
 // User extends journey (+5m, +10m, +15m, +30m)
@@ -320,7 +345,20 @@ export async function extendSafeJourney(journeyId: string, additionalMinutes: nu
   const newArrival = new Date(baseTime + additionalMinutes * 60 * 1000);
   const newEscalation = new Date(newArrival.getTime() + active.gracePeriodMinutes * 60 * 1000);
 
-  // 1. Update local state
+  // 1. Server first: if it keeps the old deadline, the user must know
+  if (!isLocalJourneyId(journeyId)) {
+    const { error } = await supabase.rpc("extend_safe_journey", {
+      p_journey_id: journeyId,
+      p_user_id: active.userId,
+      p_additional_minutes: additionalMinutes,
+    });
+    if (error) {
+      console.warn("extend_safe_journey failed:", error.message);
+      throw new Error("Could not extend the journey. The old deadline still counts. Please try again.");
+    }
+  }
+
+  // 2. Update local state
   setJourneyState((s) => {
     if (!s.activeJourney || s.activeJourney.id !== journeyId) return s;
     return {
@@ -335,7 +373,7 @@ export async function extendSafeJourney(journeyId: string, additionalMinutes: nu
     };
   });
 
-  // 2. Reschedule notification reminders
+  // 3. Reschedule notification reminders
   void scheduleJourneyNotifications({
     journeyId: active.id,
     destinationName: active.destinationName,
@@ -343,25 +381,12 @@ export async function extendSafeJourney(journeyId: string, additionalMinutes: nu
     gracePeriodMinutes: active.gracePeriodMinutes,
   });
 
-  // 3. Supabase sync
-  try {
-    const uid = active.userId;
-    if (uid && !uid.startsWith("guest-")) {
-      await supabase.rpc("extend_safe_journey", {
-        p_journey_id: journeyId,
-        p_user_id: uid,
-        p_additional_minutes: additionalMinutes,
-      });
-    }
-  } catch (err) {
-    console.warn("Supabase extendSafeJourney sync note:", err);
-  }
-
   return newArrival.toISOString();
 }
 
 // User presses "I NEED HELP" / Immediate SOS Trigger
-export async function triggerJourneyEmergency(journeyId: string): Promise<boolean> {
+// Throws if the server cannot send the alerts, so the user knows to call for help directly.
+export async function triggerJourneyEmergency(journeyId: string): Promise<void> {
   const active = currentJourneyState.activeJourney;
   const lat = active?.lastKnownLat || 12.9716;
   const lng = active?.lastKnownLng || 77.5946;
@@ -384,46 +409,40 @@ export async function triggerJourneyEmergency(journeyId: string): Promise<boolea
   void recordSos(lat, lng);
   void triggerEmergencyEscalatedNotification(active?.destinationName || "Destination");
 
-  // 3. Supabase RPC
-  try {
-    const uid = active?.userId;
-    if (uid && !uid.startsWith("guest-")) {
-      await supabase.rpc("trigger_journey_emergency", {
-        p_journey_id: journeyId,
-        p_user_id: uid,
-      });
-    }
-    return true;
-  } catch (err) {
-    console.warn("Supabase triggerJourneyEmergency sync note:", err);
-    return true;
+  // 3. Server queues the messages to guardians
+  if (active && !isLocalJourneyId(journeyId)) {
+    const { data, error } = await supabase.rpc("trigger_journey_emergency", {
+      p_journey_id: journeyId,
+      p_user_id: active.userId,
+    });
+    if (data && !error) return;
+    console.warn("trigger_journey_emergency failed:", error?.message);
   }
+  throw new Error("Your contacts could NOT be alerted automatically. Call 112 or a contact now.");
 }
 
 // User cancels journey voluntarily
-export async function cancelSafeJourney(journeyId: string): Promise<boolean> {
-  setJourneyState((s) => {
-    if (!s.activeJourney || s.activeJourney.id !== journeyId) return s;
-    return {
-      ...s,
-      activeJourney: null,
-      recentJourneys: [{ ...s.activeJourney, status: "cancelled" }, ...s.recentJourneys],
-    };
-  });
-
-  void stopJourneyLocationTracking();
-  void cancelJourneyNotifications();
-
-  try {
-    await supabase
+export async function cancelSafeJourney(journeyId: string): Promise<void> {
+  if (!isLocalJourneyId(journeyId)) {
+    const { error } = await supabase
       .from("safe_journeys")
       .update({ status: "cancelled", updated_at: new Date().toISOString() })
       .eq("id", journeyId);
-  } catch (err) {
-    console.warn("Supabase cancel journey note:", err);
+    if (error) {
+      console.warn("Cancel journey failed:", error.message);
+      throw new Error("Could not reach the server. The journey is still being watched. Please try again.");
+    }
   }
+  finishLocalJourney(journeyId, "cancelled");
+}
 
-  return true;
+// Signing out drops the session that can check in, so a running journey would always end
+// in a false alarm. It has to be finished first.
+export async function logoutUnlessJourneyActive(): Promise<void> {
+  if (currentJourneyState.activeJourney || (await loadPersistedJourney())) {
+    throw new Error("A Safe Journey is still running. Check in or cancel it before you sign out.");
+  }
+  await logout();
 }
 
 // Guardian acknowledges emergency
@@ -454,6 +473,31 @@ export async function acknowledgeJourneyEmergency(
     return true;
   }
 }
+
+// The server checks deadlines every 10 seconds, so for the same deadline the local clock
+// may already be further along. Never step back, or the prompts would fire again and again.
+const STATUS_ORDER: SafeJourneyStatus[] = ["active", "awaiting_confirmation", "grace_period", "emergency"];
+export function mergeServerJourney(local: SafeJourney, server: SafeJourney): SafeJourney {
+  const sameDeadline =
+    new Date(local.expectedArrivalAt).getTime() === new Date(server.expectedArrivalAt).getTime();
+  const localIsAhead = STATUS_ORDER.indexOf(local.status) > STATUS_ORDER.indexOf(server.status);
+  return sameDeadline && localIsAhead ? { ...server, status: local.status } : server;
+}
+
+function applyServerJourney(server: SafeJourney) {
+  if (server.status === "completed" || server.status === "cancelled") {
+    finishLocalJourney(server.id, server.status);
+    return;
+  }
+  setJourneyState((s) =>
+    s.activeJourney?.id === server.id
+      ? { ...s, activeJourney: mergeServerJourney(s.activeJourney, server) }
+      : s
+  );
+}
+
+const SERVER_POLL_MS = 5000;
+let lastServerPoll = 0;
 
 // Sync active journey with Supabase & check real-time deadlines
 export async function syncActiveJourneyStatus() {
@@ -495,33 +539,38 @@ export async function syncActiveJourneyStatus() {
     void triggerEmergencyEscalatedNotification(active.destinationName);
   }
 
-  // Poll Supabase to verify server-side state
-  if (active.id && !active.id.startsWith("journey-")) {
-    try {
-      const { data } = await supabase
-        .from("safe_journeys")
-        .select("*")
-        .eq("id", active.id)
-        .maybeSingle();
+  // Poll Supabase to verify server-side state (Realtime covers most changes)
+  if (isLocalJourneyId(active.id) || now - lastServerPoll < SERVER_POLL_MS) return;
+  lastServerPoll = now;
+  try {
+    const { data } = await supabase.from("safe_journeys").select("*").eq("id", active.id).maybeSingle();
+    if (data) applyServerJourney(mapDbToJourney(data));
 
-      if (data) {
-        const fresh = mapDbToJourney(data);
-        if (fresh.status === "completed" || fresh.status === "cancelled") {
-          setJourneyState((s) => ({ ...s, activeJourney: null }));
-          void stopJourneyLocationTracking();
-          void cancelJourneyNotifications();
-        } else {
-          setJourneyState((s) => ({ ...s, activeJourney: fresh }));
-        }
+    if (currentJourneyState.activeJourney?.status === "emergency") {
+      const { data: alerts } = await supabase
+        .from("journey_alerts")
+        .select("contact_name, status")
+        .eq("journey_id", active.id)
+        .order("created_at");
+      if (alerts) {
+        setJourneyState((s) => ({
+          ...s,
+          alerts: alerts.map((a) => ({
+            contactName: a.contact_name,
+            status: a.status as JourneyAlert["status"],
+          })),
+        }));
       }
-    } catch {}
+    }
+  } catch (err) {
+    console.warn("Journey status poll failed:", err);
   }
 }
 
 // Bootstrap hook for initializing store & Realtime channels
 let realtimeChannel: any = null;
 
-export async function bootstrapSafeJourneyStore(userId?: string) {
+export async function bootstrapSafeJourneyStore() {
   // 1. Rehydrate persisted journey from local storage
   const persisted = await loadPersistedJourney();
   if (persisted && !currentJourneyState.activeJourney) {
@@ -550,17 +599,8 @@ export async function bootstrapSafeJourneyStore(userId?: string) {
           const updatedRow = payload.new;
           if (!updatedRow) return;
 
-          const updatedJourney = mapDbToJourney(updatedRow);
-          const currentActive = currentJourneyState.activeJourney;
-
-          if (currentActive && currentActive.id === updatedJourney.id) {
-            if (updatedJourney.status === "completed" || updatedJourney.status === "cancelled") {
-              setJourneyState((s) => ({ ...s, activeJourney: null }));
-              void stopJourneyLocationTracking();
-              void cancelJourneyNotifications();
-            } else {
-              setJourneyState((s) => ({ ...s, activeJourney: updatedJourney }));
-            }
+          if (currentJourneyState.activeJourney?.id === updatedRow.id) {
+            applyServerJourney(mapDbToJourney(updatedRow));
           }
         }
       )
@@ -620,6 +660,8 @@ export function useSafeJourney() {
 
   return {
     ...state,
+    // False when the server never got this journey: nobody will be alerted automatically.
+    isServerWatched: !!active && !isLocalJourneyId(active.id),
     remainingSeconds,
     graceRemainingSeconds,
     progressRatio,

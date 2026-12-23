@@ -32,6 +32,7 @@ import {
   extendSafeJourney,
   triggerJourneyEmergency,
   cancelSafeJourney,
+  bootstrapSafeJourneyStore,
 } from "@/lib/safe-journey-store";
 import { getCurrentLiveLocation, reverseGeocodeCoords } from "@/lib/location-service";
 import { searchLocationCoordinates, calculateSafeRoutes, ComputedRoute } from "@/lib/maps-service";
@@ -41,8 +42,25 @@ export const Route = createFileRoute("/app/journey")({
   component: SafeJourneyPage,
 });
 
-const GRACE_OPTIONS = [3, 5, 10, 15];
-const DURATION_PRESETS = [15, 30, 45, 60];
+// Dev builds add 1 minute, so a missed check-in can be shown live in a demo.
+const GRACE_OPTIONS = import.meta.env.DEV ? [1, 3, 5, 10] : [3, 5, 10, 15];
+const DURATION_PRESETS = import.meta.env.DEV ? [1, 15, 30, 60] : [15, 30, 45, 60];
+
+const ALERT_STATUS_LABEL = {
+  pending: "Queued",
+  sending: "Sending",
+  sent: "Alert sent",
+  failed: "Not delivered",
+  cancelled: "Cancelled",
+};
+
+async function runJourneyAction(action: Promise<unknown>) {
+  try {
+    await action;
+  } catch (err) {
+    alert(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+  }
+}
 
 const QUICK_SUGGESTIONS = [
   { label: "Home", query: "Home Residency" },
@@ -61,7 +79,14 @@ function SafeJourneyPage() {
     isAwaitingConfirmation,
     isGracePeriod,
     isEmergency,
+    isServerWatched,
+    alerts,
   } = useSafeJourney();
+
+  // Pick up a journey that was running before a page reload
+  useEffect(() => {
+    void bootstrapSafeJourneyStore();
+  }, []);
 
   // Setup form state
   const [originAddress, setOriginAddress] = useState<string>("Acquiring current GPS...");
@@ -173,7 +198,11 @@ function SafeJourneyPage() {
     setSubmitting(true);
     try {
       await startSafeJourney({
-        userId: user?.id || "guest-user",
+        user: {
+          id: user?.id || "guest-user",
+          name: user?.name || "SecureWay user",
+          phone: user?.phone || "",
+        },
         startName: originAddress,
         startLat: originCoords.lat,
         startLng: originCoords.lng,
@@ -183,7 +212,7 @@ function SafeJourneyPage() {
         routeGeometry: computedRoute?.routeCoordinates,
         estimatedDurationMinutes: durationMinutes,
         gracePeriodMinutes,
-        emergencyContactIds: selectedContactIds,
+        emergencyContacts: contacts.filter((c) => selectedContactIds.includes(c.id)),
         shareLiveLocation,
       });
     } catch (err: any) {
@@ -306,8 +335,10 @@ function SafeJourneyPage() {
                     {activeJourney.id.slice(0, 12)}...
                   </span>
                   <span className="mx-2 text-[#1E293B]">|</span>
-                  <span className="text-[#94A3B8]">Telemetry: </span>
-                  <span className="text-[#10B981] font-medium">Server Heartbeat Synced</span>
+                  <span className="text-[#94A3B8]">Automatic alert: </span>
+                  <span className={`font-medium ${isServerWatched ? "text-[#10B981]" : "text-[#EF4444]"}`}>
+                    {isServerWatched ? "On" : "Off"}
+                  </span>
                 </div>
               </div>
 
@@ -315,7 +346,7 @@ function SafeJourneyPage() {
                 <button
                   onClick={() => {
                     if (confirm("Are you sure you want to abort and cancel this safe journey?")) {
-                      void cancelSafeJourney(activeJourney.id);
+                      void runJourneyAction(cancelSafeJourney(activeJourney.id));
                     }
                   }}
                   className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#172338] transition-colors cursor-pointer"
@@ -324,6 +355,38 @@ function SafeJourneyPage() {
                 </button>
               </div>
             </div>
+
+            {!isServerWatched && (
+              <div role="alert" className="flex gap-3 rounded-2xl border border-[#EF4444]/40 bg-[#7F1D1D] p-4 text-sm text-white">
+                <AlertTriangle className="size-5 shrink-0" />
+                <p>
+                  <strong>Your contacts will not be alerted automatically.</strong> SecureWay could not
+                  reach its server, so this is only a timer on your phone. Tell someone about your trip.
+                </p>
+              </div>
+            )}
+
+            {isEmergency && alerts.length > 0 && (
+              <div role="status" className="rounded-2xl border border-[#EF4444]/40 bg-[#111B2E] p-4 space-y-2">
+                <h3 className="text-sm font-bold text-[#F8FAFC]">Emergency messages</h3>
+                {alerts.map((a, i) => (
+                  <div key={i} className="flex justify-between text-sm">
+                    <span className="text-[#F8FAFC]">{a.contactName}</span>
+                    <span
+                      className={
+                        a.status === "sent"
+                          ? "text-[#10B981]"
+                          : a.status === "failed"
+                          ? "text-[#EF4444]"
+                          : "text-amber-400"
+                      }
+                    >
+                      {ALERT_STATUS_LABEL[a.status]}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Dashboard 2-Column Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -372,7 +435,7 @@ function SafeJourneyPage() {
                   {/* Circular I'm Safe Pulse Check-in Button */}
                   <div className="py-2">
                     <button
-                      onClick={() => confirmSafeArrival(activeJourney.id)}
+                      onClick={() => runJourneyAction(confirmSafeArrival(activeJourney.id))}
                       className="group inline-flex flex-col items-center gap-2 cursor-pointer focus:outline-none"
                     >
                       <div className="relative size-24 rounded-full bg-[#10B981]/15 border-2 border-[#10B981] text-[#10B981] flex items-center justify-center group-hover:scale-105 active:scale-95 transition-all duration-200 shadow-lg">
@@ -396,7 +459,7 @@ function SafeJourneyPage() {
 
                   {/* Primary Arrival Button */}
                   <button
-                    onClick={() => confirmSafeArrival(activeJourney.id)}
+                    onClick={() => runJourneyAction(confirmSafeArrival(activeJourney.id))}
                     className="w-full rounded-xl bg-[#10B981] hover:bg-[#0ea571] text-white font-bold py-3.5 text-sm shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 className="size-4" />
@@ -417,7 +480,7 @@ function SafeJourneyPage() {
                     <button
                       onClick={() => {
                         if (confirm("EMERGENCY CONFIRMATION:\n\nTrigger immediate SOS escalation and broadcast your live coordinates to guardians?")) {
-                          void triggerJourneyEmergency(activeJourney.id);
+                          void runJourneyAction(triggerJourneyEmergency(activeJourney.id));
                         }
                       }}
                       className="w-full rounded-xl bg-[#EF4444] hover:bg-[#dc2626] text-white font-bold py-3 text-xs flex items-center justify-center gap-2 shadow transition-colors cursor-pointer"
@@ -532,7 +595,7 @@ function SafeJourneyPage() {
                       </div>
                       <div>
                         <h3 className="text-sm font-semibold text-[#F8FAFC]">Armed Emergency Guardians</h3>
-                        <p className="text-[11px] text-[#94A3B8]">Will receive instant SMS & live link upon timeout</p>
+                        <p className="text-[11px] text-[#94A3B8]">Get a message with your last location if you miss the check-in</p>
                       </div>
                     </div>
                     <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#172338] text-[#94A3B8] border border-[#1E293B]">
@@ -586,7 +649,7 @@ function SafeJourneyPage() {
                       <button
                         key={mins}
                         onClick={() => {
-                          void extendSafeJourney(activeJourney.id, mins);
+                          void runJourneyAction(extendSafeJourney(activeJourney.id, mins));
                           setExtendOpen(false);
                         }}
                         className="py-3 rounded-xl bg-[#172338] hover:bg-[#0891DB]/20 border border-[#1E293B] hover:border-[#0891DB]/40 text-[#F8FAFC] font-bold text-sm transition-colors cursor-pointer"
@@ -641,7 +704,7 @@ function SafeJourneyPage() {
                     <div className="space-y-3 pt-3">
                       {/* YES, I'M SAFE */}
                       <button
-                        onClick={() => confirmSafeArrival(activeJourney.id)}
+                        onClick={() => runJourneyAction(confirmSafeArrival(activeJourney.id))}
                         className="w-full py-3.5 rounded-xl bg-[#10B981] hover:bg-[#0ea571] text-white font-bold text-base flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
                       >
                         <CheckCircle2 className="size-5" />
@@ -650,7 +713,7 @@ function SafeJourneyPage() {
 
                       {/* I NEED HELP / EMERGENCY SOS */}
                       <button
-                        onClick={() => triggerJourneyEmergency(activeJourney.id)}
+                        onClick={() => runJourneyAction(triggerJourneyEmergency(activeJourney.id))}
                         className="w-full py-3.5 rounded-xl bg-[#EF4444] hover:bg-[#dc2626] text-white font-bold text-base flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
                       >
                         <AlertTriangle className="size-5" />
@@ -659,7 +722,7 @@ function SafeJourneyPage() {
 
                       {/* UNSURE, STAY ALERT */}
                       <button
-                        onClick={() => extendSafeJourney(activeJourney.id, 10)}
+                        onClick={() => runJourneyAction(extendSafeJourney(activeJourney.id, 10))}
                         className="w-full py-2.5 rounded-xl bg-[#172338] border border-[#1E293B] hover:bg-[#1E2E4A] text-[#94A3B8] hover:text-[#F8FAFC] font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
                         <Eye className="size-3.5" />

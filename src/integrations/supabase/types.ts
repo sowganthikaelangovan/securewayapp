@@ -113,6 +113,7 @@ export type Database = {
           emergency_acknowledged_at: string | null
           emergency_acknowledged_by: string | null
           emergency_contact_ids: string[]
+          emergency_contacts: Json
           emergency_triggered_at: string | null
           escalation_at: string
           estimated_duration_minutes: number
@@ -139,6 +140,7 @@ export type Database = {
           emergency_acknowledged_at?: string | null
           emergency_acknowledged_by?: string | null
           emergency_contact_ids?: string[]
+          emergency_contacts?: Json
           emergency_triggered_at?: string | null
           escalation_at: string
           estimated_duration_minutes?: number
@@ -165,6 +167,7 @@ export type Database = {
           emergency_acknowledged_at?: string | null
           emergency_acknowledged_by?: string | null
           emergency_contact_ids?: string[]
+          emergency_contacts?: Json
           emergency_triggered_at?: string | null
           escalation_at?: string
           estimated_duration_minutes?: number
@@ -209,6 +212,48 @@ export type Database = {
         }
         Relationships: []
       }
+      journey_alerts: {
+        Row: {
+          attempts: number
+          contact_name: string
+          created_at: string
+          id: string
+          journey_id: string
+          last_error: string | null
+          next_attempt_at: string
+          phone: string
+          provider_id: string | null
+          sent_at: string | null
+          status: string
+        }
+        Insert: {
+          attempts?: number
+          contact_name: string
+          created_at?: string
+          id?: string
+          journey_id: string
+          last_error?: string | null
+          next_attempt_at?: string
+          phone: string
+          provider_id?: string | null
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          attempts?: number
+          contact_name?: string
+          created_at?: string
+          id?: string
+          journey_id?: string
+          last_error?: string | null
+          next_attempt_at?: string
+          phone?: string
+          provider_id?: string | null
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       journey_audit_logs: {
         Row: {
           created_at: string
@@ -240,19 +285,7 @@ export type Database = {
     Functions: {
       check_overdue_safe_journeys: {
         Args: Record<PropertyKey, never>
-        Returns: {
-          destination_name: string
-          emergency_contact_ids: string[]
-          escalation_at: string
-          event_triggered: string
-          expected_arrival_at: string
-          journey_id: string
-          last_lat: number
-          last_lng: number
-          user_id: string
-          user_name: string
-          user_phone: string
-        }[]
+        Returns: number
       }
       confirm_safe_arrival: {
         Args: {

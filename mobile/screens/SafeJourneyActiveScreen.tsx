@@ -23,6 +23,14 @@ import { AppHeader } from "../components/AppHeader";
 import { MapboxMapView } from "../components/MapboxMapView";
 import { ArrivalConfirmationModal } from "../components/ArrivalConfirmationModal";
 
+const ALERT_STATUS_LABEL = {
+  pending: "Queued",
+  sending: "Sending",
+  sent: "Alert sent",
+  failed: "Not delivered",
+  cancelled: "Cancelled",
+};
+
 export function SafeJourneyActiveScreen({ navigation }: any) {
   const { contacts } = useSecureway();
   const {
@@ -33,6 +41,8 @@ export function SafeJourneyActiveScreen({ navigation }: any) {
     isAwaitingConfirmation,
     isGracePeriod,
     isEmergency,
+    isServerWatched,
+    alerts,
   } = useSafeJourney();
 
   const [extendModalVisible, setExtendModalVisible] = useState(false);
@@ -78,7 +88,7 @@ export function SafeJourneyActiveScreen({ navigation }: any) {
     setActionLoading(true);
     try {
       await confirmSafeArrival(activeJourney.id);
-      Alert.alert("Arrival Confirmed! 🎉", "You've arrived safely. Dead Man's Switch cancelled and guardians notified.");
+      Alert.alert("Arrival Confirmed! 🎉", "You've arrived safely. The automatic alert is switched off.");
       navigation.navigate("Home");
     } catch (err: any) {
       Alert.alert("Error", err.message || "Failed to confirm arrival.");
@@ -103,7 +113,7 @@ export function SafeJourneyActiveScreen({ navigation }: any) {
   const handleEmergencySOS = () => {
     Alert.alert(
       "Confirm Emergency SOS",
-      "This will immediately alert all emergency contacts and authorities with your live GPS coordinates.",
+      "This will message your emergency contacts with your last GPS location. It does not call the police: dial 112 for that.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -111,8 +121,13 @@ export function SafeJourneyActiveScreen({ navigation }: any) {
           style: "destructive",
           onPress: async () => {
             setActionLoading(true);
-            await triggerJourneyEmergency(activeJourney.id);
-            setActionLoading(false);
+            try {
+              await triggerJourneyEmergency(activeJourney.id);
+            } catch (err: any) {
+              Alert.alert("Alert not sent", err.message);
+            } finally {
+              setActionLoading(false);
+            }
           },
         },
       ]
@@ -129,8 +144,12 @@ export function SafeJourneyActiveScreen({ navigation }: any) {
           text: "End Journey",
           style: "destructive",
           onPress: async () => {
-            await cancelSafeJourney(activeJourney.id);
-            navigation.navigate("Home");
+            try {
+              await cancelSafeJourney(activeJourney.id);
+              navigation.navigate("Home");
+            } catch (err: any) {
+              Alert.alert("Journey not cancelled", err.message);
+            }
           },
         },
       ]
@@ -180,6 +199,26 @@ export function SafeJourneyActiveScreen({ navigation }: any) {
           <Ionicons name={statusIcon as any} size={16} color={statusColor} />
           <Text style={[styles.statusLabel, { color: statusColor }]}>{statusText}</Text>
         </View>
+
+        {!isServerWatched && (
+          <View style={styles.alertCard} accessibilityRole="alert">
+            <Text style={styles.alertCardTitle}>Your contacts will not be alerted automatically</Text>
+            <Text style={styles.alertCardText}>
+              SecureWay could not reach its server, so this is only a timer on your phone. Tell someone about your trip.
+            </Text>
+          </View>
+        )}
+
+        {isEmergency && alerts.length > 0 && (
+          <View style={styles.alertCard}>
+            <Text style={styles.alertCardTitle}>Emergency messages</Text>
+            {alerts.map((a, i) => (
+              <Text key={i} style={styles.alertCardText}>
+                {a.contactName}: {ALERT_STATUS_LABEL[a.status]}
+              </Text>
+            ))}
+          </View>
+        )}
 
         {/* 2. Interactive Map with Corridor & Markers */}
         <View style={styles.mapContainer}>
@@ -396,6 +435,12 @@ export function SafeJourneyActiveScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  alertCard: {
+    backgroundColor: "#7f1d1d", borderRadius: 16, borderWidth: 1,
+    borderColor: "#ef4444", padding: 14, marginBottom: 14, gap: 4,
+  },
+  alertCardTitle: { color: "#ffffff", fontSize: 14, fontWeight: "700" },
+  alertCardText: { color: "#fee2e2", fontSize: 13 },
   container: {
     flex: 1,
     backgroundColor: "#090d16",

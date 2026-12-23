@@ -106,7 +106,7 @@ export default function App() {
 
   useEffect(() => {
     bootstrapSecureway();
-    bootstrapSafeJourneyStore(user?.id);
+    bootstrapSafeJourneyStore();
   }, [user?.id]);
 
   if (!user) {

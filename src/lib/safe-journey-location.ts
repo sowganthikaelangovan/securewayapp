@@ -7,6 +7,12 @@ const isWeb = typeof window !== "undefined" && typeof document !== "undefined";
 const OFFLINE_QUEUE_KEY = "secureway_offline_location_queue";
 export const SAFE_JOURNEY_LOCATION_TASK = "SAFE_JOURNEY_LOCATION_TASK";
 
+// Journeys the server could not save keep a local id and are never synced.
+const LOCAL_JOURNEY_PREFIX = "journey-";
+export const newLocalJourneyId = () =>
+  LOCAL_JOURNEY_PREFIX + Date.now() + "-" + Math.random().toString(36).substring(2, 7);
+export const isLocalJourneyId = (id: string) => id.startsWith(LOCAL_JOURNEY_PREFIX);
+
 type QueuedLocation = {
   journeyId: string;
   lat: number;
@@ -46,6 +52,7 @@ async function saveOfflineQueue(queue: QueuedLocation[]) {
 
 // Push location update to Supabase, or queue locally if offline
 export async function recordJourneyLocationPoint(journeyId: string, lat: number, lng: number) {
+  if (isLocalJourneyId(journeyId)) return; // the server does not know this journey
   const timestamp = new Date().toISOString();
 
   try {
@@ -86,7 +93,8 @@ export async function recordJourneyLocationPoint(journeyId: string, lat: number,
 
 // Flush pending offline breadcrumbs to Supabase
 export async function flushOfflineLocationQueue() {
-  const queue = await getOfflineQueue();
+  // One local id would make the server reject the whole batch.
+  const queue = (await getOfflineQueue()).filter((p) => !isLocalJourneyId(p.journeyId));
   if (queue.length === 0) return;
 
   const pointsToSync = [...queue];
